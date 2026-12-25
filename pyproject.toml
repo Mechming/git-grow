@@ -1,0 +1,17 @@
+[project]
+name = "repo-stats"
+version = "0.1.0"
+description = "Shows how the code of a Git repository grew, as one interactive offline page"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+repo-stats = "repo_stats:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
