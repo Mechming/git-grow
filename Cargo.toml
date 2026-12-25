@@ -1,0 +1,36 @@
+[package]
+name = "repo-stats"
+version = "0.2.0"
+edition = "2024"
+description = "Shows how the code of a Git repository grew, in the terminal"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+clap = { version = "4.6", features = ["derive"] }
+crossbeam-channel = "0.5"
+foldhash = "0.2"
+gix = { version = "0.91", default-features = false, features = ["sha1", "sha256", "max-performance", "attributes", "index", "revision"] }
+memchr = "2.8"
+mimalloc = "3.7.3"
+postcard = { version = "1", features = ["use-std"] }
+ratatui = "0.30"
+rustc-hash = "2.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sirocco = "0.4.2"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Fast to build and fast enough to measure.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+
+[lints.clippy]
+all = "warn"
