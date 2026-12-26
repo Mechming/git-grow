@@ -381,13 +381,24 @@ $("open").addEventListener("submit", event => {
   openRemote(place);
 });
 
+/** The examples above the form come later and push it down, so this goes there twice. */
+async function showForm() {
+  setup.scrollIntoView();
+  const place = scrollY;
+  await examples;
+  // Not when somebody has scrolled in the meantime.
+  const still = scrollY === place;
+  await new Promise(requestAnimationFrame);
+  if (still) setup.scrollIntoView();
+}
+
 function route() {
   const base = new URL(document.baseURI).pathname;
   // Older links have the repository after a #.
   const text = decodeURIComponent(location.hash.slice(1));
   if (text === "setup") {
     home();
-    return void setup.scrollIntoView();
+    return void showForm();
   }
   const path = text || decodeURIComponent(location.pathname).slice(base.length).replace(/^index\.html$/, "");
   if (!path) return home();
