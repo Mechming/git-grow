@@ -8,11 +8,11 @@ Lines of code over time and every single commit, in the browser, in the terminal
 [![Tests](https://github.com/Mechming/git-grow/actions/workflows/test.yml/badge.svg)](https://github.com/Mechming/git-grow/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/Mechming/git-grow?color=338ced)](https://github.com/Mechming/git-grow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-338ced)](LICENSE)
-[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/#Mechming/git-grow)
+[![Lines of code](../../raw/git-grow/badge.svg)](https://mechming.github.io/git-grow/#Mechming/git-grow)
 
 **[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [Badges](#badges-and-banners) · [What counts](#what-counts) · [Privacy](#privacy)
 
-<a href="https://mechming.github.io/git-grow/django/django/"><img src="docs/website.gif" alt="The history of Django plays: lines of code by language and every commit as a dot" width="520"></a>
+<a href="https://mechming.github.io/git-grow/#Mechming/git-grow"><img src="../../raw/git-grow/banner.svg" alt="Lines of code of git-grow over time" width="100%"></a>
 
 </div>
 
@@ -27,6 +27,10 @@ Lines of code over time and every single commit, in the browser, in the terminal
 
 > [!TIP]
 > On GitHub, replace `github.com` in the address of any repository with `mechming.github.io/git-grow`. [This is ripgrep](https://mechming.github.io/git-grow/BurntSushi/ripgrep).
+
+<div align="center">
+<a href="https://mechming.github.io/git-grow/django/django/"><img src="docs/website.gif" alt="The history of Django plays: lines of code by language and every commit as a dot" width="520"></a>
+</div>
 
 ## Install
 
