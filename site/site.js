@@ -1,6 +1,7 @@
 // The start page: finds the repository and gives it to the worker.
 
 import { dashboard } from "./dashboard.js";
+import { stars } from "./stars.js";
 
 const $ = id => document.getElementById(id);
 const PROXY = "https://cors.isomorphic-git.org/";
@@ -46,6 +47,7 @@ function stop() {
 function home(problem = "") {
   stop();
   $("home").hidden = false;
+  showStars();
   $("result").hidden = true;
   $("problem").textContent = problem;
   document.title = TITLE;
@@ -431,42 +433,15 @@ function card(entry) {
   return link;
 }
 
-/** Real commits behind the title. They appear one after the other. */
-function stars({ name, dots }) {
-  const canvas = $("stars"), context = canvas.getContext("2d"), scale = devicePixelRatio || 1;
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const probe = document.body.appendChild(document.createElement("i"));
-  const colors = [0, 1, 2, 3, 4, -1].map(i => {
-    probe.style.color = i < 0 ? "var(--other)" : `var(--c${i})`;
-    return getComputedStyle(probe).color;
-  });
-  probe.remove();
-  const start = performance.now();
-  let next = 0, size = "";
-  const draw = now => {
-    if ($("home").hidden) return void requestAnimationFrame(draw);
-    const { clientWidth: W, clientHeight: H } = canvas;
-    if (size !== `${W} ${H}`) {
-      size = `${W} ${H}`;
-      [canvas.width, canvas.height, next] = [W * scale, H * scale, 0];
-      context.scale(scale, scale);
-      context.globalAlpha = .5;
-      context.globalCompositeOperation = matchMedia("(prefers-color-scheme: dark)").matches ? "lighter" : "multiply";
-    }
-    const until = calm ? dots.length : Math.min(dots.length, (now - start) / 7000 * dots.length);
-    for (; next < until; next++) {
-      const [x, y, r, language] = dots[next];
-      context.fillStyle = colors.at(language);
-      context.beginPath();
-      context.arc(x / 1000 * W, y / 1000 * H, r / 10 * Math.min(1, .35 + W / 1400), 0, 7);
-      context.fill();
-    }
-    // Later frames only notice a new size of the window.
-    if (next < dots.length) requestAnimationFrame(draw);
-    else setTimeout(() => requestAnimationFrame(draw), 400);
-  };
-  requestAnimationFrame(draw);
-  $("source").textContent = `Behind the title: the commits of ${name}`;
+/** Loads the commits behind the title, but only when the start page is needed. */
+let behind = null;
+async function showStars() {
+  behind ??= fetch("stars.json").then(answer => answer.json()).catch(() => null);
+  const found = await behind;
+  if (!found || $("source").textContent) return;
+  const link = Object.assign(document.createElement("a"), { textContent: found.name, href: `${found.name}/` });
+  $("source").append("Every dot is one commit to ", link, ". The larger it is, the more lines it changed.");
+  stars(document.querySelector(".hero"), found);
 }
 
 $("short").textContent = new URL(document.baseURI).host + new URL(document.baseURI).pathname.replace(/\/$/, "");
@@ -476,7 +451,6 @@ route();
 const found = await examples;
 if (found) {
   $("cards").append(...found.repositories.map(card));
-  stars(found.stars);
 } else {
   document.querySelector(".gallery").hidden = true;
 }
