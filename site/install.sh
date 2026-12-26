@@ -1,35 +1,67 @@
 #!/bin/sh
-# Installs git-grow for Linux and macOS:
+# Installs or updates git-grow for Linux and macOS:
 #
 #     curl -fsSL https://mechming.github.io/git-grow/install.sh | sh
 #
-# It goes to ~/.local/bin. Set GIT_GROW_FOLDER for another folder.
+# It only writes the file git-grow to ~/.local/bin. For another folder:
+#
+#     curl -fsSL https://mechming.github.io/git-grow/install.sh | GIT_GROW_FOLDER=/some/folder sh
 set -eu
+
+project=https://github.com/Mechming/git-grow
 
 main() {
   case $(uname -s) in
     Linux) system=Linux ;;
     Darwin) system=macOS ;;
-    *) stop "There is no installer for this system. Look at https://github.com/Mechming/git-grow/releases/latest" ;;
+    *) stop "There is no installer for this system. Look at $project/releases/latest" ;;
   esac
   case $(uname -m) in
     x86_64 | amd64) machine=X64 ;;
     aarch64 | arm64) machine=ARM64 ;;
-    *) stop "There is no finished program for this processor. Try: cargo install --git https://github.com/Mechming/git-grow" ;;
+    *) stop "There is no finished program for this processor. With Rust you can build it: cargo install --git $project" ;;
   esac
   folder=${GIT_GROW_FOLDER:-$HOME/.local/bin}
+  new="$folder/.git-grow-new"
   work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
+  trap 'rm -rf "$work" "$new"' EXIT
   curl --fail --silent --show-error --location --output "$work/git-grow.tar.gz" \
-    "https://github.com/Mechming/git-grow/releases/latest/download/git-grow-$system-$machine.tar.gz"
+    "$project/releases/latest/download/git-grow-$system-$machine.tar.gz" ||
+    stop "The download did not work. Try again, or look at $project/releases/latest"
   tar -xzf "$work/git-grow.tar.gz" -C "$work"
   mkdir -p "$folder"
-  mv "$work/git-grow" "$folder/git-grow"
-  echo "Installed $("$folder/git-grow" --version) to $folder"
+  # Try it first, so that a version that works is never replaced by one that does not.
+  mv "$work/git-grow" "$new"
+  version=$("$new" --version 2>/dev/null) ||
+    stop "The finished program does not run on this system. On Linux it needs glibc 2.34, which Ubuntu 22.04 and Debian 12 have. With Rust you can build it: cargo install --git $project"
+  mv -f "$new" "$folder/git-grow"
+  echo "Installed $version to $folder"
   case ":$PATH:" in
-    *":$folder:"*) echo "Run it in a repository: git grow" ;;
-    *) echo "Add $folder to your PATH, then run it in a repository: git grow" ;;
+    *":$folder:"*) ;;
+    *) explain_path ;;
   esac
+  echo "Run it in any repository: git grow"
+}
+
+# Only says what to do, because the files of the shell belong to the user.
+explain_path() {
+  line="export PATH=\"$folder:\$PATH\""
+  case ${SHELL:-} in
+    */fish) command="fish_add_path \"$folder\"" ;;
+    */zsh) command="echo '$line' >> ~/.zshrc && $line" ;;
+    */bash)
+      file=.bashrc
+      # Terminals on a Mac do not read .bashrc.
+      if [ "$system" = macOS ]; then file=.bash_profile; fi
+      command="echo '$line' >> ~/$file && $line"
+      ;;
+    *) command=$line ;;
+  esac
+  echo
+  echo "Your shell does not look into this folder yet. Run this once:"
+  echo
+  echo "    $command"
+  echo
 }
 
 stop() {
