@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "git-grow"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "chrono",
  "clap",
@@ -828,7 +828,7 @@ dependencies = [
 
 [[package]]
 name = "git-grow-core"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "bstr",
  "chrono",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "git-grow-web"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "git-grow-core",
  "gix-hash",

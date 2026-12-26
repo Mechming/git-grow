@@ -14,11 +14,13 @@ jobs:
       matrix:
         # The names are those of the runners, so that the action finds its file.
         include:
-          - { os: ubuntu-22.04, targets: Linux-X64=x86_64-unknown-linux-gnu }
-          - { os: ubuntu-22.04-arm, targets: Linux-ARM64=aarch64-unknown-linux-gnu }
-          - { os: windows-2025, targets: Windows-X64=x86_64-pc-windows-msvc }
-          # One job for both, because GitHub often has no free Mac.
-          - { os: macos-latest, targets: macOS-ARM64=aarch64-apple-darwin macOS-X64=x86_64-apple-darwin }
+          - { name: Linux-X64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: Linux-ARM64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { name: Windows-X64, os: windows-2025, target: x86_64-pc-windows-msvc }
+          # GitHub often has no free Mac with ARM and gives up after a while. Those with
+          # Intel start right away and build for both.
+          - { name: macOS-ARM64, os: macos-15-intel, target: aarch64-apple-darwin }
+          - { name: macOS-X64, os: macos-15-intel, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -30,22 +32,20 @@ jobs:
           persist-credentials: false
       - name: Build
         env:
-          TARGETS: ${{ matrix.targets }}
+          NAME: ${{ matrix.name }}
+          TARGET: ${{ matrix.target }}
         run: |
           rustup toolchain install --profile minimal
-          for each in $TARGETS; do
-            name=${each%%=*} target=${each#*=}
-            rustup target add "$target"
-            cargo build --locked --release --target "$target"
-            folder="target/$target/release"
-            file=git-grow
-            if [[ -f "$folder/git-grow.exe" ]]; then file=git-grow.exe; fi
-            # Only relative paths, because tar takes the D: of Windows for a computer.
-            tar -czf "git-grow-$name.tar.gz" -C "$folder" "$file"
-          done
+          rustup target add "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          folder="target/$TARGET/release"
+          file=git-grow
+          if [[ -f "$folder/git-grow.exe" ]]; then file=git-grow.exe; fi
+          # Only relative paths, because tar takes the D: of Windows for a computer.
+          tar -czf "git-grow-$NAME.tar.gz" -C "$folder" "$file"
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.os }}
+          name: ${{ matrix.name }}
           path: git-grow-*.tar.gz
 
   release:
