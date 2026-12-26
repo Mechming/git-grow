@@ -3,6 +3,7 @@
 mod github;
 mod page;
 mod profile;
+mod publish;
 mod queue;
 mod scan;
 mod source;
@@ -47,6 +48,9 @@ struct Options {
     /// Needs the program gh
     #[arg(long, value_name = "USER", conflicts_with_all = ["repo", "branch", "no_fetch"])]
     garden: Option<Option<String>>,
+    /// Put the garden into the branch garden of your profile on GitHub
+    #[arg(long, requires = "garden")]
+    publish: bool,
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
@@ -114,24 +118,48 @@ fn run(options: Options) -> Result<()> {
 
 fn show_garden(login: Option<&str>, options: &Options) -> Result<()> {
     let owner = github::Owner::read(login)?;
+    let place = options.publish.then(|| publish::Place::find(&owner)).transpose()?;
+    let hidden = owner.hidden()?;
     let work = profile::read(&owner, &options.exclude)?;
     if work.missing > 0 {
         let missing = plural(work.missing as i64, "repository").replace("ys", "ies");
         eprintln!("{missing} could not be read.");
     }
+    // Whoever can read private repositories needs no number of what is in them.
+    let hidden = if work.private == 0 { hidden } else { Vec::new() };
+    let private = work.private * 2 > work.commits.len();
     let now = chrono::Utc::now().timestamp();
-    let garden = garden::plant(&owner.login, &work.commits, work.private, now)
+    let garden = garden::plant(&owner.login, &work.commits, &hidden, private, now)
         .ok_or_else(|| format!("{} has no commits that git-grow can see.", owner.login))?;
     if let Some(folder) = &options.svg {
         page::write_garden_pictures(&garden, folder)?;
     }
     if options.json {
         print(&page::garden_json(&garden)?);
-    } else if options.plain || options.svg.is_some() && options.html.is_none() {
+    } else if options.plain || (options.svg.is_some() || options.publish) && options.html.is_none()
+    {
         print(&garden_summary(&garden));
     }
+    if let Some(place) = &place {
+        // Not into the JSON.
+        let next = place.publish(&garden)?;
+        if options.json {
+            eprintln!("{next}")
+        } else {
+            print(&format!("\n{next}"))
+        }
+        if !owner.signed_in && garden.hidden == 0 {
+            eprintln!(
+                "\nThere are no private contributions. If you have some, open \
+                 https://github.com/{} and turn on Contribution settings > Private contributions.",
+                owner.login
+            );
+        }
+    }
     // A picture of a person is for looking at, so the page is what usually happens.
-    if options.html.is_some() || !(options.json || options.plain || options.svg.is_some()) {
+    if options.html.is_some()
+        || !(options.json || options.plain || options.publish || options.svg.is_some())
+    {
         let path = page::write_garden(&garden, options.html.clone().flatten().as_deref())?;
         print(&path.to_string_lossy());
         if !options.no_open {
@@ -142,14 +170,12 @@ fn show_garden(login: Option<&str>, options: &Options) -> Result<()> {
 }
 
 fn garden_summary(garden: &Garden) -> String {
-    let net = garden.added as i64 - garden.removed as i64;
-    let commits = plural(garden.commits as i64, "commit");
+    let [what, more] = garden::lines(garden);
     let (added, removed) = (full(garden.added), full(garden.removed));
     format!(
-        "{}\n{} net lines of code\n{commits} since {}, +{added} −{removed}\n{}",
+        "{}\n{} {what}\n{more}\n+{added} −{removed}\n{}",
         garden.name,
-        full(net),
-        garden.since,
+        full(garden::total(garden)),
         garden.languages.join(", ")
     )
 }

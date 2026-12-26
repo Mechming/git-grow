@@ -1,4 +1,4 @@
-.garden { --stem: light-dark(#7fb58f, #2f6b46); }
+.garden { --stem: light-dark(#7fb58f, #2f6b46); --private: light-dark(#8c93b8, #8a90b8); }
 .garden .bed { position: relative; margin-top: 8px; }
 /* The canvas is a little larger than the garden, see EDGE in garden.js. */
 .garden canvas { display: block; width: calc(100% * 874 / 840); margin: calc(-100% * 17 / 840) 0 0 calc(-100% * 17 / 840); border-radius: 12px; outline-offset: 4px; touch-action: pan-y; }
@@ -9,6 +9,7 @@
 .garden .about b { display: block; font-size: clamp(36px, 5.4vw, 64px); font-weight: 680; letter-spacing: -.04em; line-height: 1.12; font-variant-numeric: tabular-nums; }
 .garden .legend { margin-top: 10px; }
 .garden .legend i { border-radius: 50%; }
+.garden i.private { border: 1.5px solid var(--private); background: color-mix(in srgb, var(--private) 28%, transparent); }
 .garden .below { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; margin-top: 8px; }
 .garden .tip { width: 232px; padding: 12px 14px; }
 .garden .tip b.when { display: block; margin-bottom: 4px; font-size: 14px; }

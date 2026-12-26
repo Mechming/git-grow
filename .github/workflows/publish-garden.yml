@@ -1,4 +1,4 @@
-# For the profile of a person: shows all of their commits as a garden. The README
+# For the profile of a person: shows all of their work as a garden. The README
 # explains how to use it.
 name: Publish a garden
 
@@ -11,7 +11,7 @@ on:
         default: ""
     secrets:
       token:
-        description: Token that may read private repositories. Without it only public ones count
+        description: Token that may read private repositories. Without it only the number of private contributions counts
         required: false
 
 concurrency:
@@ -25,7 +25,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
       # Everybody can read this log, so the program never says names of
       # repositories. It also saves nothing for the next run, because others could
       # read that as well.
@@ -33,36 +32,5 @@ jobs:
         with:
           garden: ${{ github.repository_owner }}
           token: ${{ secrets.token }}
-          svg: ${{ runner.temp }}/branch
+          publish: true
           exclude: ${{ inputs.exclude }}
-      - name: Update the branch garden
-        env:
-          FOLDER: ${{ runner.temp }}/branch
-        run: |
-          mark='<!-- Written by git-grow. Changes here get lost. -->'
-          # Never replace a branch that somebody made for something else.
-          if git fetch --quiet --depth 1 origin refs/heads/garden 2>/dev/null &&
-            ! git show FETCH_HEAD:README.md 2>/dev/null | grep --quiet --fixed-strings "$mark"; then
-            echo "::error::There is already another branch with the name garden."
-            exit 1
-          fi
-          cat > "$FOLDER/README.md" <<END
-          $mark
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="garden-dark.svg">
-            <img src="garden-light.svg" alt="All commits of $GITHUB_REPOSITORY_OWNER as a garden" width="840">
-          </picture>
-
-          **[Walk through the garden](https://mechming.github.io/git-grow/#$GITHUB_REPOSITORY_OWNER)**
-
-          $(date --utc '+%-d %B %Y'), made with [git-grow](https://github.com/Mechming/git-grow).
-          END
-          # A single commit without a history, so that the repository stays small.
-          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
-          export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
-          export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
-          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-          git --work-tree "$FOLDER" add --all --force .
-          commit=$(git commit-tree "$(git write-tree)" -m 'Update the garden')
-          git push --quiet --force origin "$commit:refs/heads/garden"
-          echo "[The garden]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/garden)" >> "$GITHUB_STEP_SUMMARY"

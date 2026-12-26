@@ -3,7 +3,9 @@
 //! for several commits.
 //!
 //! It knows only sums. Names of repositories, messages and days never get here,
-//! so that work in private repositories can be shown as well.
+//! so that work in private repositories can be shown as well. Where nobody may read
+//! those, GitHub still tells how many contributions somebody made there. They are
+//! dots without a color.
 
 use crate::data::{DAY, GROUPS, date, full, plural};
 use crate::languages::{self, LANGUAGES, Language};
@@ -13,6 +15,7 @@ use chrono::Datelike;
 use serde::Serialize;
 use std::f64::consts::PI;
 use std::fmt::Write;
+use std::iter::repeat_n;
 
 const WIDTH: f64 = 840.0;
 const HEIGHT: f64 = 400.0;
@@ -42,6 +45,8 @@ pub struct Garden {
     pub commits: u64,
     pub added: u64,
     pub removed: u64,
+    /// Private contributions of which only the number is known.
+    pub hidden: u64,
     /// The most frequent ones and the rest, in the order of their colors.
     pub languages: Vec<&'static str>,
     pub width: f64,
@@ -58,10 +63,13 @@ pub struct Flower {
     pub commits: u64,
     pub added: u64,
     pub removed: u64,
+    pub hidden: u64,
     /// Commits and net lines of every language.
     pub parts: Vec<(u64, i64)>,
     /// Dots of every language.
     pub dots: Vec<u64>,
+    /// Dots of the private contributions.
+    pub buds: u64,
     /// When it grows, from 0 to 1.
     pub time: f64,
     /// Where it leaves the ground, and the middle of its head.
@@ -71,14 +79,20 @@ pub struct Flower {
     pub radius: f64,
 }
 
+impl Flower {
+    fn all_dots(&self) -> u64 {
+        self.dots.iter().sum::<u64>() + self.buds
+    }
+}
+
 /// The distance of the dots to each other.
 fn space(garden: &Garden) -> f64 {
-    let dots = |flower: &Flower| flower.dots.iter().sum::<u64>() as f64;
-    garden.flowers.first().map_or(1.0, |flower| (flower.radius - 1.0) / dots(flower).sqrt())
+    let space = |flower: &Flower| (flower.radius - 1.0) / (flower.all_dots() as f64).sqrt();
+    garden.flowers.first().map_or(1.0, space)
 }
 
 /// Position on a calendar of months.
-fn month(time: i64) -> i64 {
+pub fn month(time: i64) -> i64 {
     let date = date(time);
     i64::from(date.year()) * 12 + i64::from(date.month0())
 }
@@ -131,16 +145,27 @@ fn main_language(commit: &Commit) -> Option<Language> {
     most.map(|(language, _)| *language)
 }
 
-/// `None` without any commits. Merges are no work of their own.
-pub fn plant(name: &str, commits: &[Commit], private: bool, now: i64) -> Option<Garden> {
+/// `hidden` has months, see `month`, and how many private contributions of them only
+/// have a number. `private` tells whether most of the commits are private.
+///
+/// `None` without any work. Merges are no work of their own.
+pub fn plant(
+    name: &str,
+    commits: &[Commit],
+    hidden: &[(i64, u64)],
+    private: bool,
+    now: i64,
+) -> Option<Garden> {
     let mut commits: Vec<_> = commits
         .iter()
         .filter(|commit| !commit.merge)
         .filter_map(|commit| Some((month(written(commit, now)?), commit)))
         .collect();
-    let first = beginning(commits.iter().map(|(month, _)| *month).collect())?;
+    let secret = hidden.iter().flat_map(|&(month, many)| repeat_n(month, many as usize));
+    let months: Vec<_> = commits.iter().map(|(month, _)| *month).chain(secret).collect();
+    let last = *months.iter().max()?;
+    let first = beginning(months)?;
     commits.iter_mut().for_each(|(month, _)| *month = first.max(*month));
-    let last = commits.iter().map(|(month, _)| *month).max()?;
     let count = |length: i64| last.div_euclid(length) - first.div_euclid(length) + 1;
     let length = PERIODS.iter().find(|it| count(it.0) <= it.1).map_or(12, |it| it.0);
     let (start, count) = (first.div_euclid(length), count(length));
@@ -168,8 +193,12 @@ pub fn plant(name: &str, commits: &[Commit], private: bool, now: i64) -> Option<
             flower.parts[group(Some(language))].1 += i64::from(lines);
         }
     }
+    for &(month, many) in hidden.iter().filter(|(_, many)| *many > 0) {
+        flowers[(first.max(month).div_euclid(length) - start) as usize].hidden += many;
+    }
 
-    let all = commits.len() as u64;
+    let secret: u64 = flowers.iter().map(|flower| flower.hidden).sum();
+    let all = commits.len() as u64 + secret;
     let powers = (0..).map(|power| 10u64.pow(power));
     let mut steps = powers.flat_map(|power| [power, 2 * power, 5 * power]);
     let per = steps.find(|per| all / per <= MOST_DOTS).expect("one is large enough");
@@ -179,9 +208,11 @@ pub fn plant(name: &str, commits: &[Commit], private: bool, now: i64) -> Option<
         flower.label = label(length, (start + at as i64) * length);
         flower.time = part(at as i64);
         flower.root = across(flower.time);
-        flower.dots = share(&flower.parts, per);
+        let commits = flower.parts.iter().map(|part| part.0);
+        flower.dots = share(&commits.chain([flower.hidden]).collect::<Vec<_>>(), per);
+        flower.buds = flower.dots.pop().unwrap_or(0);
     }
-    flowers.retain(|flower| flower.commits > 0);
+    flowers.retain(|flower| flower.commits + flower.hidden > 0);
 
     let mut languages: Vec<_> = own.iter().map(|&at| languages::name(at as Language)).collect();
     if flowers.iter().any(|flower| flower.parts[own.len()] != (0, 0)) {
@@ -196,7 +227,8 @@ pub fn plant(name: &str, commits: &[Commit], private: bool, now: i64) -> Option<
         per,
         private,
         since: label(1, first),
-        commits: all,
+        commits: commits.len() as u64,
+        hidden: secret,
         added: flowers.iter().map(|flower| flower.added).sum(),
         removed: flowers.iter().map(|flower| flower.removed).sum(),
         languages,
@@ -211,16 +243,16 @@ pub fn plant(name: &str, commits: &[Commit], private: bool, now: i64) -> Option<
 }
 
 /// Turns commits into dots, so that all of them together are right as well.
-fn share(parts: &[(u64, i64)], per: u64) -> Vec<u64> {
-    let all: u64 = parts.iter().map(|part| part.0).sum();
+fn share(parts: &[u64], per: u64) -> Vec<u64> {
+    let all: u64 = parts.iter().sum();
     if all == 0 {
         return vec![0; parts.len()];
     }
-    let mut dots: Vec<_> = parts.iter().map(|part| part.0 / per).collect();
+    let mut dots: Vec<_> = parts.iter().map(|part| part / per).collect();
     let wanted = ((all + per / 2) / per).max(1);
     let mut order: Vec<_> = (0..parts.len()).collect();
     // The same rest helps the smaller one, which would have no dot at all.
-    order.sort_by_key(|&at| (std::cmp::Reverse(parts[at].0 % per), dots[at]));
+    order.sort_by_key(|&at| (std::cmp::Reverse(parts[at] % per), dots[at]));
     for &at in order.iter().cycle().take(wanted.saturating_sub(dots.iter().sum()) as usize) {
         dots[at] += 1;
     }
@@ -295,10 +327,9 @@ fn near(a: (f64, f64), b: (f64, f64), distance: f64) -> bool {
 /// all of them fit.
 fn arrange(garden: &mut Garden) {
     let words = lines(garden).iter().map(|line| width(line, 14.0)).fold(0.0, f64::max);
-    let words = words.max(legend(garden).last().map_or(0.0, |(x, name)| x + width(name, 13.0)));
+    let words = words.max(legend(garden).last().map_or(0.0, |(x, name, _)| x + width(name, 13.0)));
     let mut order: Vec<_> = (0..garden.flowers.len()).collect();
-    let dots = |flower: &Flower| flower.dots.iter().sum::<u64>() as f64;
-    order.sort_by_key(|&at| std::cmp::Reverse(dots(&garden.flowers[at]) as u64));
+    order.sort_by_key(|&at| std::cmp::Reverse(garden.flowers[at].all_dots()));
     let mut space = 6.4;
     loop {
         // Below this size any place is better than none.
@@ -306,7 +337,7 @@ fn arrange(garden: &mut Garden) {
         let mut placed: Vec<Placed> = Vec::new();
         for &at in &order {
             let flower = &garden.flowers[at];
-            let radius = space * dots(flower).sqrt() + 1.0;
+            let radius = space * (flower.all_dots() as f64).sqrt() + 1.0;
             match place(flower.root, radius, at, words + 24.0, &placed, strict) {
                 Some(new) => placed.push(new),
                 None => break,
@@ -389,28 +420,52 @@ fn width(text: &str, size: f64) -> f64 {
     text.chars().map(letter).sum::<f64>() * size
 }
 
-/// What stands below the number of lines.
-fn lines(garden: &Garden) -> [String; 2] {
-    let dot = match garden.per {
-        1 => "One dot per commit".to_owned(),
-        per => format!("One dot for {} commits", full(per)),
-    };
-    let private = if garden.private { " · mostly private" } else { "" };
-    [
-        format!("net lines of code in {} since {}", plural(garden.commits, "commit"), garden.since),
-        format!("{dot} · one flower per {}{private}", garden.period),
-    ]
+/// The large number: net lines, or without any code the private contributions.
+pub fn total(garden: &Garden) -> i64 {
+    match garden.commits {
+        0 => garden.hidden as i64,
+        _ => garden.added as i64 - garden.removed as i64,
+    }
 }
 
-/// The languages with their positions.
-fn legend(garden: &Garden) -> Vec<(f64, &'static str)> {
-    let mut x = 8.0;
-    let mut place = |&name: &&'static str| {
-        let at = x;
-        x += width(name, 13.0) + 32.0;
-        (round(at), name)
+/// What stands below it.
+pub fn lines(garden: &Garden) -> [String; 2] {
+    let Garden { per, commits, hidden, since, .. } = garden;
+    let what = match (commits, hidden) {
+        (0, _) => format!("private contributions since {since}"),
+        (_, 0) => format!("net lines of code in {} since {since}", plural(*commits, "commit")),
+        _ => format!("net lines of public code in {} since {since}", plural(*commits, "commit")),
     };
-    garden.languages.iter().map(&mut place).collect()
+    let more = match (commits, hidden) {
+        (0, _) | (_, 0) => String::new(),
+        _ => format!("and {} · ", plural(*hidden, "private contribution")),
+    };
+    let dot = match (per, hidden) {
+        (1, 0) => "one dot per commit".to_owned(),
+        (1, _) => "one dot each".to_owned(),
+        (_, 0) => format!("one dot for {} commits", full(*per)),
+        _ => format!("one dot for {}", full(*per)),
+    };
+    let private = if garden.private { " · mostly private" } else { "" };
+    let mut second = format!("{more}{dot} · one flower per {}{private}", garden.period);
+    second[..1].make_ascii_uppercase();
+    [what, second]
+}
+
+/// The languages with their positions and colors.
+fn legend(garden: &Garden) -> Vec<(f64, &'static str, usize)> {
+    let mut x = 8.0;
+    let languages = garden.languages.iter().enumerate();
+    let private = (garden.hidden > 0).then_some(("Private", PRIVATE));
+    languages
+        .map(|(at, &name)| (name, color(garden, at)))
+        .chain(private)
+        .map(|(name, color)| {
+            let at = x;
+            x += width(name, 13.0) + 32.0;
+            (round(at), name, color)
+        })
+        .collect()
 }
 
 // ----------------------------------------------------------------- picture
@@ -420,9 +475,13 @@ struct Colors {
     soft: &'static str,
     rule: &'static str,
     stem: &'static str,
-    groups: [&'static str; GROUPS],
+    /// The last one is for private contributions.
+    groups: [&'static str; GROUPS + 1],
     glow: f64,
 }
+
+/// The color of private contributions, whose dots are almost empty.
+const PRIVATE: usize = GROUPS;
 
 /// The background is that of GitHub.
 const LIGHT: Colors = Colors {
@@ -430,7 +489,7 @@ const LIGHT: Colors = Colors {
     soft: "#59636e",
     rule: "#d1d9e0",
     stem: "#7fb58f",
-    groups: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#a3a3a3"],
+    groups: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#a3a3a3", "#8c93b8"],
     glow: 0.16,
 };
 const DARK: Colors = Colors {
@@ -438,7 +497,7 @@ const DARK: Colors = Colors {
     soft: "#9198a1",
     rule: "#3d444d",
     stem: "#2f6b46",
-    groups: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#75757a"],
+    groups: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#75757a", "#8a90b8"],
     glow: 0.3,
 };
 
@@ -449,7 +508,7 @@ fn begin(flower: &Flower) -> f64 {
 
 /// Seconds that a head needs to open.
 fn opening(flower: &Flower) -> f64 {
-    (0.25 + flower.dots.iter().sum::<u64>() as f64 * 0.012).min(1.6)
+    (0.25 + flower.all_dots() as f64 * 0.012).min(1.6)
 }
 
 /// The color of "Other" is always the last one.
@@ -461,14 +520,7 @@ fn color(garden: &Garden, at: usize) -> usize {
 pub fn draw(garden: &Garden, theme: Theme) -> String {
     let dark = theme == Theme::Dark;
     let colors = if dark { &DARK } else { &LIGHT };
-    let net = garden.added as i64 - garden.removed as i64;
-    let title = format!(
-        "{}: {} net lines of code in {} since {}",
-        escape(&garden.name),
-        full(net),
-        plural(garden.commits, "commit"),
-        garden.since
-    );
+    let title = format!("{}: {} {}", escape(&garden.name), full(total(garden)), lines(garden)[0]);
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {WIDTH} {HEIGHT}\" \
          width=\"{WIDTH}\" height=\"{HEIGHT}\" role=\"img\" aria-label=\"{title}\">\
@@ -495,7 +547,13 @@ pub fn draw(garden: &Garden, theme: Theme) -> String {
         strip = FRAMES * STRIP,
     );
     for (at, color) in colors.groups.iter().enumerate() {
-        let _ = write!(out, ".c{at}{{fill:{color}}}");
+        let _ = match at {
+            PRIVATE => write!(
+                out,
+                ".c{at}{{fill:{color};fill-opacity:.28;stroke:{color};stroke-width:1.3}}"
+            ),
+            _ => write!(out, ".c{at}{{fill:{color}}}"),
+        };
     }
     out.push_str(if dark { FIREFLIES } else { BUTTERFLIES });
     out.push_str(
@@ -518,7 +576,7 @@ pub fn draw(garden: &Garden, theme: Theme) -> String {
     order.sort_by(|a, b| b.radius.total_cmp(&a.radius));
     order.into_iter().for_each(|flower| draw_flower(&mut out, garden, flower));
     draw_animals(&mut out, garden, dark);
-    draw_words(&mut out, garden, net);
+    draw_words(&mut out, garden);
     out.push_str("</svg>\n");
     out
 }
@@ -535,16 +593,17 @@ fn end(garden: &Garden) -> f64 {
     garden.flowers.iter().map(end).fold(0.0, f64::max)
 }
 
-fn draw_words(out: &mut String, garden: &Garden, net: i64) {
+fn draw_words(out: &mut String, garden: &Garden) {
     let end = end(garden);
     out.push_str("<clipPath id=\"w\"><path d=\"M0 0h420v54h-420z\"/></clipPath><g clip-path=\"url(#w)\"><g class=\"r\">");
     for frame in 0..=FRAMES {
         let time = end * f64::from(frame) / f64::from(FRAMES);
         let grown = garden.flowers.iter().map(|flower| {
             let part = (time - begin(flower) - 0.4) / (opening(flower) + 0.2);
-            (flower.added as f64 - flower.removed as f64) * part.clamp(0.0, 1.0)
+            let lines = flower.added as f64 - flower.removed as f64;
+            part.clamp(0.0, 1.0) * if garden.commits == 0 { flower.hidden as f64 } else { lines }
         });
-        let number = if frame == FRAMES { net } else { grown.sum::<f64>() as i64 };
+        let number = if frame == FRAMES { total(garden) } else { grown.sum::<f64>() as i64 };
         let y = 42 + frame * STRIP;
         let _ = write!(out, "<text class=\"n\" x=\"6\" y=\"{y}\">{}</text>", full(number));
     }
@@ -552,13 +611,13 @@ fn draw_words(out: &mut String, garden: &Garden, net: i64) {
     for (line, y) in lines(garden).iter().zip([66, 87]) {
         let _ = write!(out, "<text x=\"8\" y=\"{y}\">{}</text>", escape(line));
     }
-    for (at, (x, name)) in legend(garden).into_iter().enumerate() {
+    for (x, name, color) in legend(garden) {
         let _ = write!(
             out,
-            "<circle class=\"c{}\" cx=\"{}\" cy=\"109\" r=\"5\"/><text class=\"y\" x=\"{}\" \
-             y=\"113.5\">{name}</text>",
-            color(garden, at),
+            "<circle class=\"c{color}\" cx=\"{}\" cy=\"109\" r=\"{}\"/><text class=\"y\" \
+             x=\"{}\" y=\"113.5\">{name}</text>",
             round(x + 5.0),
+            if color == PRIVATE { 4.4 } else { 5.0 },
             round(x + 15.0)
         );
     }
@@ -651,9 +710,11 @@ fn draw_flower(out: &mut String, garden: &Garden, flower: &Flower) {
     );
 
     // One ring for every language, the most frequent one outside.
-    let mut order: Vec<_> = (0..flower.dots.len()).collect();
-    order.sort_by_key(|&at| flower.dots[at]);
-    let outside = color(garden, *order.last().unwrap_or(&0));
+    let dots = flower.dots.iter().enumerate();
+    let mut rings: Vec<_> = dots.map(|(at, &many)| (many, color(garden, at))).collect();
+    rings.push((flower.buds, PRIVATE));
+    rings.sort_by_key(|ring| ring.0);
+    let outside = rings.last().map_or(PRIVATE, |ring| ring.1);
     let _ = write!(
         out,
         "<circle class=\"g\" cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"url(#g{outside})\" \
@@ -664,19 +725,19 @@ fn draw_flower(out: &mut String, garden: &Garden, flower: &Flower) {
         round((radius * 1.45 + 5.0).min(x).min(y).min(WIDTH - x)),
         begin + 0.6
     );
-    let (space, count) = (space(garden), flower.dots.iter().sum::<u64>());
-    let dots = order.iter().flat_map(|&at| std::iter::repeat_n(at, flower.dots[at] as usize));
-    for (index, group) in dots.enumerate() {
+    let (space, count) = (space(garden), flower.all_dots());
+    let dots = rings.iter().flat_map(|&(many, color)| repeat_n(color, many as usize));
+    for (index, color) in dots.enumerate() {
         // Like the seeds of a sunflower every dot has the same room.
         let far = if count == 1 { 0.0 } else { space * (index as f64 + 0.5).sqrt() };
         let angle = seed + index as f64 * PI * (3.0 - 5f64.sqrt());
         let _ = write!(
             out,
-            "<circle class=\"c{}\" cx=\"{}\" cy=\"{}\" r=\"{}\" style=\"animation-delay:{:.2}s\"/>",
-            color(garden, group),
+            "<circle class=\"c{color}\" cx=\"{}\" cy=\"{}\" r=\"{}\" style=\"animation-delay:{:.2}s\"/>",
             round(x + far * angle.cos()),
             round(y + far * angle.sin()),
-            round(space * 0.7),
+            // The line of a circle needs room as well.
+            round(space * 0.7 - if color == PRIVATE { 0.6 } else { 0.0 }),
             begin + 0.6 + opening * index as f64 / count as f64
         );
     }
@@ -753,7 +814,8 @@ mod tests {
         let sum = |pick: fn(&Flower) -> u64| garden.flowers.iter().map(pick).sum::<u64>();
         assert_eq!(sum(|flower| flower.commits), garden.commits);
         assert_eq!(sum(|flower| flower.parts.iter().map(|part| part.0).sum()), garden.commits);
-        assert!(sum(|flower| flower.dots.iter().sum()) <= MOST_DOTS + garden.flowers.len() as u64);
+        assert_eq!(sum(|flower| flower.hidden), garden.hidden);
+        assert!(sum(Flower::all_dots) <= MOST_DOTS + garden.flowers.len() as u64);
         for (at, flower) in garden.flowers.iter().enumerate() {
             assert!(flower.x - flower.radius >= 0.0 && flower.x + flower.radius <= WIDTH);
             assert!(flower.y - flower.radius >= 0.0 && flower.y + flower.radius <= GROUND);
@@ -773,14 +835,14 @@ mod tests {
 
     #[test]
     fn months_languages_and_lines_add_up() {
-        assert_eq!(plant("me", &[], false, NOW), None);
+        assert_eq!(plant("me", &[], &[(24_000, 0)], false, NOW), None);
         let mut commits = vec![commit(NOW, 10, 2), commit(NOW - 40 * DAY, 5, 5)];
         commits.push(Commit { growth: Box::default(), ..commit(NOW, 0, 0) });
         commits.push(Commit { merge: true, ..commit(NOW, 100, 0) });
         // A clock that was wrong, once with a useful second time and once without.
         commits.push(Commit { committed: NOW, ..commit(0, 1, 0) });
         commits.push(commit(NOW + 900 * DAY, 1, 0));
-        let garden = plant("a<b>", &commits, true, NOW).unwrap();
+        let garden = plant("a<b>", &commits, &[], true, NOW).unwrap();
         assert_eq!((garden.commits, garden.added, garden.removed), (4, 16, 7));
         assert_eq!((garden.period, garden.per), ("month", 1));
         assert_eq!(garden.languages, ["Rust", "Other"]);
@@ -800,7 +862,7 @@ mod tests {
         {
             let step = years * 365 * DAY / count;
             let commits: Vec<_> = (0..count).map(|at| commit(NOW - at * step, 3, 1)).collect();
-            let garden = plant("me", &commits, false, NOW).unwrap();
+            let garden = plant("me", &commits, &[], false, NOW).unwrap();
             assert_eq!(garden.period, period);
             check(&garden);
         }
@@ -810,21 +872,45 @@ mod tests {
     fn a_joke_about_the_past_takes_no_room() {
         let mut commits: Vec<_> = (0..100).map(|at| commit(NOW - at * 5 * DAY, 2, 0)).collect();
         commits.push(commit(NOW - 36 * 365 * DAY, 7, 0));
-        let garden = plant("me", &commits, false, NOW).unwrap();
+        let garden = plant("me", &commits, &[], false, NOW).unwrap();
         assert_eq!((garden.commits, garden.added, &*garden.since), (101, 207, "August 2025"));
         check(&garden);
         // Two old ones among ten are no joke.
         commits.truncate(8);
         commits.extend([1, 2].map(|at| commit(NOW - 9 * 365 * DAY - at, 1, 0)));
-        assert_eq!(plant("me", &commits, false, NOW).unwrap().since, "December 2017");
+        assert_eq!(plant("me", &commits, &[], false, NOW).unwrap().since, "December 2017");
+    }
+
+    #[test]
+    fn private_contributions_have_only_a_number() {
+        let today = month(NOW);
+        let commits = [commit(NOW, 10, 2), commit(NOW, 1, 0)];
+        // Also in months without any commits.
+        let hidden = [(today - 5, 40), (today - 4, 0), (today, 3)];
+        let garden = plant("me", &commits, &hidden, false, NOW).unwrap();
+        assert_eq!((garden.commits, garden.hidden, garden.per), (2, 43, 1));
+        assert_eq!(garden.flowers.len(), 2);
+        assert_eq!((garden.flowers[0].buds, &*garden.since), (40, "July 2026"));
+        assert_eq!((garden.flowers[1].buds, garden.flowers[1].all_dots()), (3, 5));
+        let picture = draw(&garden, Theme::Light);
+        // One of them explains the others.
+        assert_eq!(picture.matches("<circle class=\"c6\"").count(), 44);
+        assert!(picture.contains("me: 9 net lines of public code in 2 commits since July 2026"));
+        assert!(picture.contains("And 43 private contributions · one dot each"));
+        check(&garden);
+
+        let garden = plant("me", &[], &[(today - 200, 7000), (today, 9000)], false, NOW).unwrap();
+        assert_eq!((garden.period, garden.languages.len()), ("year", 0));
+        assert!(draw(&garden, Theme::Dark).contains("me: 16,000 private contributions since"));
+        check(&garden);
     }
 
     #[test]
     fn dots_are_shared_fairly() {
-        assert_eq!(share(&[(3, 0), (0, 0)], 1), [3, 0]);
-        assert_eq!(share(&[(14, 0), (4, 0), (2, 0)], 10), [1, 1, 0]);
+        assert_eq!(share(&[3, 0], 1), [3, 0]);
+        assert_eq!(share(&[14, 4, 2], 10), [1, 1, 0]);
         // Even a single commit is visible.
-        assert_eq!(share(&[(0, 0), (1, 0)], 50), [0, 1]);
-        assert_eq!(share(&[(0, 0)], 50), [0]);
+        assert_eq!(share(&[0, 1], 50), [0, 1]);
+        assert_eq!(share(&[0], 50), [0]);
     }
 }

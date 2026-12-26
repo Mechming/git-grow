@@ -64,16 +64,22 @@
         <legend>Who can see it</legend>
         <label><input type="radio" name="kind" value="pages" checked><span><b>Everyone</b> A page of its own on your GitHub Pages</span></label>
         <label><input type="radio" name="kind" value="private"><span><b>Only people with access</b> Inside of GitHub, also for private repositories</span></label>
-        <label><input type="radio" name="kind" value="garden"><span><b>Your profile</b> All of your commits as a garden, without names of repositories</span></label>
+        <label><input type="radio" name="kind" value="garden"><span><b>Your profile</b> All of your work as a garden, without names of repositories</span></label>
+      </fieldset>
+      <p id="setup-question">What to show of your private repositories</p>
+      <fieldset id="setup-private">
+        <legend>What to show of your private repositories</legend>
+        <label><input type="radio" name="private" value="number" checked><span><b>How much you do</b> A dot for every contribution. The easiest way, without a token</span></label>
+        <label><input type="radio" name="private" value="lines"><span><b>Lines and languages as well</b> Of your own repositories, with a token that can only read</span></label>
+        <label><input type="radio" name="private" value="computer"><span><b>Also those of organizations</b> Runs on your computer whenever you want, without a token</span></label>
       </fieldset>
       <div class="fields">
         <label><span id="setup-name">Repository</span> <input name="repository" placeholder="owner/repository" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label>Main branch <input name="branch" value="main" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <button type="submit">Add on GitHub</button>
+        <label id="setup-branch">Main branch <input name="branch" value="main" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       </div>
       <p id="setup-problem" role="alert"></p>
       <ol id="setup-steps"></ol>
-      <details><summary>Show the file</summary><pre id="setup-file"></pre></details>
+      <details id="setup-workflow"><summary>Show the file</summary><pre id="setup-file"></pre></details>
       <details><summary>Show the pictures for your README</summary><pre id="setup-readme"></pre></details>
     </form>
   </section>

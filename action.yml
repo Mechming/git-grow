@@ -12,7 +12,9 @@ inputs:
   garden:
     description: Name of a person on GitHub. Shows all of their commits as a garden instead of this repository
   token:
-    description: Token that may read private repositories, only for a garden. Without it only public ones count
+    description: Token that may read private repositories, only for a garden. Without it only the number of private contributions counts
+  publish:
+    description: With true a garden goes into the branch garden of this repository. Needs the permission to write contents
   exclude:
     description: Files to leave out, one pattern such as assets/* on each line
 runs:
@@ -25,5 +27,6 @@ runs:
         EXCLUDE: ${{ inputs.exclude }}
         GARDEN: ${{ inputs.garden }}
         GH_TOKEN: ${{ inputs.token || github.token }}
+        PUBLISH_TOKEN: ${{ inputs.publish == 'true' && github.token || '' }}
         ACTION: ${{ github.action_path }}
       run: bash "$ACTION/action/run.sh"

@@ -1,6 +1,6 @@
 //! Reads what one person wrote in all of their repositories.
 
-use crate::github::{Owner, Repository};
+use crate::github::{Owner, Repository, git};
 use crate::model::{Commit, Result, problem};
 use crate::scan::{Objects, open_packs};
 use crate::source::cache_folder;
@@ -13,7 +13,6 @@ use gix::ObjectId;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -26,8 +25,8 @@ const THREADS: usize = 8;
 
 pub struct Work {
     pub commits: Vec<Commit>,
-    /// More than half of them are in private repositories.
-    pub private: bool,
+    /// How many of them are in private repositories.
+    pub private: usize,
     /// So many repositories could not be read.
     pub missing: usize,
 }
@@ -78,14 +77,14 @@ pub fn read(owner: &Owner, exclude: &[String]) -> Result<Work> {
         commits.extend(new);
         private += if repository.private { commits.len() - before } else { 0 };
     }
-    Ok(Work { private: private * 2 > commits.len(), commits, missing })
+    Ok(Work { commits, private, missing })
 }
 
 /// Goes away with everything inside.
-struct Folder(PathBuf);
+pub struct Folder(pub PathBuf);
 
 impl Folder {
-    fn new() -> Result<Self> {
+    pub fn new() -> Result<Self> {
         let folder = cache_folder().join(format!("garden-{}", std::process::id()));
         std::fs::create_dir_all(&folder).map_err(problem)?;
         Ok(Self(folder))
@@ -98,26 +97,16 @@ impl Drop for Folder {
     }
 }
 
-fn git(arguments: &[&str], input: &str) -> Result<()> {
-    let mut command = Command::new("git");
-    // Asks gh for the token when a repository is private.
-    command.args(["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]);
-    command.args(arguments).env("GIT_TERMINAL_PROMPT", "0");
-    command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = command.spawn().map_err(problem)?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(input.as_bytes());
-    }
-    let status = child.wait().map_err(problem)?;
-    if status.success() { Ok(()) } else { Err("Git stopped with a problem.".into()) }
-}
-
 fn download(repository: &Repository, to: &Path) -> Result<()> {
     let filter = if repository.size > LARGE { "blob:none" } else { LARGEST_FILE };
     let filter = format!("--filter={filter}");
     let address = format!("https://github.com/{}.git", repository.name);
     let to = to.to_string_lossy();
-    git(&["clone", "--quiet", "--bare", "--single-branch", "--no-tags", &filter, &address, &to], "")
+    git(
+        &["clone", "--quiet", "--bare", "--single-branch", "--no-tags", &filter, &address, &to],
+        "",
+        &[],
+    )
 }
 
 /// The commits of the main branch that somebody with these addresses wrote.
@@ -141,7 +130,7 @@ fn own(
         let quick = "fetch.negotiationAlgorithm=noop";
         let fetch = ["-c", quick, "-C", &place, "fetch", "--quiet", "--no-tags"];
         let rest = ["--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"];
-        git(&[&fetch[..], &rest[..]].concat(), &ids)
+        git(&[&fetch[..], &rest[..]].concat(), &ids, &[])
     };
     let open = || {
         let mut packs = open_packs(&objects.0)?;

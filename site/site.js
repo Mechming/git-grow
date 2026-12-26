@@ -229,17 +229,17 @@ function checkGarden(data, login) {
   const short = (text, most = 40) => typeof text === "string" && text.length <= most;
   const { flowers, languages, times } = data;
   const good = data.name.toLowerCase() === login.toLowerCase() && short(data.period) && short(data.since)
-    && [data.per, data.commits, data.added, data.removed].every(value => fits(value))
+    && [data.per, data.commits, data.added, data.removed, data.hidden].every(value => fits(value))
     && [data.width, data.height, data.ground].every(value => fits(value, 5000) && value > 0)
     && languages.length <= 6 && languages.every(name => short(name))
     && times.length <= 60 && times.every(([x, text]) => fits(x, 5000) && short(text))
     && flowers.length > 0 && flowers.length <= 100 && flowers.every(flower => short(flower.label)
-      && [flower.commits, flower.added, flower.removed].every(value => fits(value))
+      && [flower.commits, flower.added, flower.removed, flower.hidden].every(value => fits(value))
       && [flower.root, flower.x, flower.y, flower.radius].every(value => fits(value, 5000))
       && flower.radius > 0 && fits(flower.time, 1)
       && flower.parts.length <= 6 && flower.parts.every(([commits, lines]) => fits(commits) && fits(lines))
-      && flower.dots.length <= 6 && flower.dots.every(many => Number.isInteger(many) && many >= 0 && many <= 2000))
-    && flowers.reduce((all, flower) => all + flower.dots.reduce((a, b) => a + b, 0), 0) <= 3000;
+      && flower.dots.length === flowers[0].dots.length && flower.dots.length <= 6 && [...flower.dots, flower.buds].every(many => Number.isInteger(many) && many >= 0 && many <= 2000))
+    && flowers.reduce((all, flower) => all + flower.dots.reduce((a, b) => a + b, flower.buds), 0) <= 3000;
   return good ? data : null;
 }
 
@@ -255,8 +255,9 @@ async function openGarden(login) {
   } catch { /* The message below says it. */ }
   if (turn !== opened) return;
   if (!data) {
+    if (missing) chooseGarden(login);
     return fail(missing
-      ? `${login} has no garden yet. Is it you? Choose "Your profile" in the form below.`
+      ? `${login} has no garden yet. Is it you? The form below shows how to plant one.`
       : `The garden of ${login} could not be loaded.`);
   }
   $("status").hidden = true;
@@ -432,12 +433,12 @@ const pictures = ([link, folder]) => `<!-- A banner that plays the history -->
 const gardenPicture = login => `<a href="${gardenLink(login)}">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="${gardenFiles(login)}garden-dark.svg">
-    <img src="${gardenFiles(login)}garden-light.svg" alt="All of my commits as a garden" width="840">
+    <img src="${gardenFiles(login)}garden-light.svg" alt="All of my work as a garden" width="840">
   </picture>
 </a>
 `;
-/** Only reading, and only what the person chooses there. */
-const TOKEN = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: "git-grow", description: "Shows my commits as a garden", contents: "read" })}`;
+/** Only reading. Without a time it would end after 30 days, and a year is the most. */
+const TOKEN = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: "git-grow", description: "Shows my work as a garden", expires_in: 366, contents: "read" })}`;
 
 const setup = $("setup");
 function setupPlace() {
@@ -448,41 +449,86 @@ function setupPlace() {
   const place = parse(setup.repository.value);
   return place?.host === "github.com" ? place.path : null;
 }
+const node = (name, properties, ...children) => {
+  const node = Object.assign(document.createElement(name), properties);
+  node.append(...children);
+  return node;
+};
+const bold = text => node("b", {}, text);
+const code = text => node("code", {}, text);
+
+/** What to do, each with the button for it. */
+function setupSteps(kind, place, branch) {
+  // Without a repository every button asks for it.
+  const go = (text, address) => address.startsWith("/") && !place
+    ? node("button", { type: "submit" }, text)
+    : node("a", { href: address.startsWith("/") ? `https://github.com${address}` : address, target: "_blank", rel: "noreferrer" }, text);
+  const add = node("button", { type: "submit" }, "Add the file");
+  if (kind === "pages") {
+    return [
+      [["Choose ", bold("GitHub Actions"), " as the source in the settings of the repository."], go("Open the settings", `/${place}/settings/pages`)],
+      [["Add this file and commit it. After about a minute the page is online, and every push updates it."], add]];
+  }
+  if (kind === "private") {
+    return [
+      [["Add this file and commit it. Every push updates the charts."], add],
+      [["After about a minute there is a branch ", bold("git-grow"), " with the charts and a link to the interactive page."], go("Open the branch", `/${place}/tree/git-grow`)]];
+  }
+  const login = place?.split("/")[0] ?? "YOUR-NAME", way = setup.private.value;
+  const copy = node("button", { type: "button" }, "Copy the picture");
+  copy.addEventListener("click", async () => {
+    if (!place) return setup.requestSubmit();
+    try { await navigator.clipboard.writeText(gardenPicture(login)); copy.textContent = "Copied"; } catch { copy.textContent = "That did not work"; }
+    setTimeout(() => { copy.textContent = "Copy the picture"; }, 1800);
+  });
+  const create = [["Create the public repository ", bold(`${login}/${login}`), " with a README. GitHub shows it on your profile. Skip this if you have it."],
+    go("Create it", `/new?${new URLSearchParams({ name: login, visibility: "public" })}`)];
+  const file = [["Add this file and commit it. The garden then grows every night, for the first time right away."], add];
+  const show = [[way === "computer" ? "Paste" : "Wait a few minutes until the garden is there, then paste", " the picture into your README. A click on it opens a page where you can touch the flowers."],
+    copy, go("Edit the README", `/${place}/edit/${branch}/README.md`)];
+  return {
+    number: () => [create,
+      [["On your profile, open ", bold("Contribution settings"), " above the calendar and turn on ", bold("Private contributions"), ". GitHub then shows how many there are, but not where."], go("Open your profile", `/${login}`)],
+      file, show],
+    lines: () => [create,
+      [["Make a token that can only read. Choose ", bold("All repositories"), " there. It works for a year."], go("Make a token", TOKEN)],
+      [["Save it as a secret with the name ", bold("GARDEN_TOKEN"), "."], go("Save it", `/${place}/settings/secrets/actions/new`)],
+      file, show],
+    computer: () => [create,
+      [["Install git-grow and the ", node("a", { href: "https://cli.github.com", target: "_blank", rel: "noreferrer" }, "GitHub CLI"), ", and sign in with ", code("gh auth login"), "."],
+        go("Install git-grow", "https://github.com/Mechming/git-grow#install")],
+      [["Run ", code("git grow --garden --publish"), ". Do it again whenever you want to update the garden."]],
+      show],
+  }[way]();
+}
 function showSetup() {
   const branch = setup.branch.value.trim() || "main", place = setupPlace(), kind = setup.kind.value;
-  $("setup-name").textContent = kind === "garden" ? "Your name on GitHub" : "Repository";
-  setup.repository.placeholder = kind === "garden" ? "octocat" : "owner/repository";
-  $("setup-file").textContent = WORKFLOWS[setup.kind.value](branch);
-  $("setup-readme").textContent = kind === "garden" ? gardenPicture(place?.split("/")[0] ?? "YOUR-NAME") : pictures(PICTURES[kind](place ?? "OWNER/REPOSITORY"));
-  const link = (text, path) => place
-    ? Object.assign(document.createElement("a"), { textContent: text, href: `https://github.com/${place}${path}`, target: "_blank", rel: "noreferrer" })
-    : text;
-  const outside = (text, href) => Object.assign(document.createElement("a"), { textContent: text, href, target: "_blank", rel: "noreferrer" });
-  const steps = kind === "garden"
-    ? [["GitHub shows the README of a public repository with your own name on your profile. ", place ? outside("Create it", `https://github.com/new?${new URLSearchParams({ name: place.split("/")[0], visibility: "public" })}`) : "Create it", " with a README if you have none."],
-      ["For your private repositories, ", outside("make a token", TOKEN), " that may read the contents of all repositories, and save it as the ", link("secret", "/settings/secrets/actions/new"), " GARDEN_TOKEN. Without it only public ones count."],
-      ["Add the file with the button above and commit it. After a few minutes there is a branch ", link("garden", "/tree/garden"), "."],
-      ["Put the lines below into your README. A click on the picture opens a page where every flower tells what is in it."]]
-    : kind === "pages"
-    ? [["Open the ", link("Pages settings", "/settings/pages"), " of the repository and choose GitHub Actions as the source."],
-      ["Add the file with the button above and commit it."],
-      ["After about a minute the page is online."]]
-    : [["Add the file with the button above and commit it."],
-      ["After about a minute there is a branch ", link("git-grow", "/tree/git-grow"), " with the charts and a link to the interactive page."]];
-  $("setup-steps").replaceChildren(...steps.map(parts => {
-    const item = document.createElement("li");
-    item.append(...parts);
-    return item;
-  }));
+  const profile = kind === "garden", computer = profile && setup.private.value === "computer";
+  $("setup-name").textContent = profile ? "Your name on GitHub" : "Repository";
+  setup.repository.placeholder = profile ? "octocat" : "owner/repository";
+  $("setup-question").hidden = $("setup-private").hidden = !profile;
+  $("setup-branch").hidden = $("setup-workflow").hidden = computer;
+  $("setup-file").textContent = WORKFLOWS[kind](branch);
+  $("setup-readme").textContent = profile ? gardenPicture(place?.split("/")[0] ?? "YOUR-NAME") : pictures(PICTURES[kind](place ?? "OWNER/REPOSITORY"));
+  $("setup-steps").replaceChildren(...setupSteps(kind, place, branch).map(([words, ...actions]) =>
+    node("li", {}, node("p", {}, ...words), node("div", {}, ...actions))));
+}
+function chooseGarden(login = "") {
+  setup.kind.value = "garden";
+  setup.repository.value = login;
+  showSetup();
 }
 setup.addEventListener("input", () => { $("setup-problem").textContent = ""; showSetup(); });
 setup.addEventListener("submit", event => {
   event.preventDefault();
   const place = setupPlace(), branch = setup.branch.value.trim() || "main";
-  if (!place && setup.kind.value === "garden") $("setup-problem").textContent = "Enter your name on GitHub, such as octocat.";
-  else if (!place) $("setup-problem").textContent = "Enter your repository on GitHub, such as octocat/hello-world.";
-  else if (!/^[\w./-]+$/.test(branch)) $("setup-problem").textContent = "This is not the name of a branch.";
-  else {
+  const problem = !place && setup.kind.value === "garden" ? "Enter your name on GitHub, such as octocat."
+    : !place ? "Enter your repository on GitHub, such as octocat/hello-world."
+    : !/^[\w./-]+$/.test(branch) ? "This is not the name of a branch." : "";
+  $("setup-problem").textContent = problem;
+  if (problem) (place ? setup.branch : setup.repository).focus();
+  // On a computer there is no file.
+  else if (setup.kind.value !== "garden" || setup.private.value !== "computer") {
     const file = new URLSearchParams({ filename: ".github/workflows/git-grow.yml", value: WORKFLOWS[setup.kind.value](branch) });
     open(`https://github.com/${place}/new/${branch}?${file}`, "_blank", "noreferrer");
   }
@@ -522,8 +568,9 @@ function route() {
   const base = new URL(document.baseURI).pathname;
   // Older links have the repository after a #.
   const text = decodeURIComponent(location.hash.slice(1));
-  if (text === "setup") {
+  if (text === "setup" || text === "setup-garden") {
     home();
+    if (text !== "setup") chooseGarden();
     return void showForm();
   }
   const path = text || decodeURIComponent(location.pathname).slice(base.length).replace(/^index\.html$/, "");

@@ -12,7 +12,7 @@ Thank you for helping! Small pull requests are welcome right away. Please open a
 | Folder | Content |
 |---|---|
 | [core](core/src) | The engine: walks along the commits, finds changed files, counts lines, draws pictures. It knows no files, threads or time zones, so it runs everywhere |
-| [src](src) | The program for the terminal. [scan.rs](src/scan.rs) runs the engine on all cores, [source.rs](src/source.rs) fetches and saves, [ui](src/ui) has one file for each view. [profile.rs](src/profile.rs) reads all repositories of a person for `--garden`, which [garden.rs](core/src/garden.rs) draws |
+| [src](src) | The program for the terminal. [scan.rs](src/scan.rs) runs the engine on all cores, [source.rs](src/source.rs) fetches and saves, [ui](src/ui) has one file for each view. [profile.rs](src/profile.rs) reads all repositories of a person for `--garden`, [garden.rs](core/src/garden.rs) draws them and [publish.rs](src/publish.rs) puts the result on GitHub |
 | [web](web/src) | The engine for the browser: downloads like Git and runs the engine in one thread |
 | [site](site) | The website. [dashboard.js](site/dashboard.js) also makes the page of `--html` |
 | [action.yml](action.yml), [action](action) | The action for other repositories |

@@ -78,6 +78,7 @@ git grow -h                      # all options
 | `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
 | `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
 | `--garden [USER]` | Show [all commits of a person](#your-profile-as-a-garden) on GitHub, without a name your own |
+| `--publish` | Put your garden into the branch `garden` of your profile. Only with `--garden` |
 | `--html[=FILE]` | Write a web page that works offline, and open it |
 | `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg`, and `banner.svg`, `badge.svg` and `card.svg` for a README |
 | `--json` | Print everything as JSON |
@@ -254,14 +255,35 @@ There is also `card.svg`, a larger picture with every commit:
 </a>
 </div>
 
-All of your commits in all of your repositories, with the net lines of code that you wrote. Every dot is a commit and every flower a month. Whoever wrote more gets flowers for quarters or years, and dots for several commits. **[Click on it](https://mechming.github.io/git-grow/#Mechming)** and touch the flowers.
+Everything that you did on GitHub, with the net lines of code that you wrote. Every dot is a commit and every flower a month. Whoever did more gets flowers for quarters or years, and dots for several commits. **[Click on it](https://mechming.github.io/git-grow/#Mechming)** and touch the flowers.
 
-**[This form](https://mechming.github.io/git-grow/#setup) fills in everything** when you choose **Your profile**. By hand it takes these steps:
+**[This form](https://mechming.github.io/git-grow/#setup-garden) guides you**, with a button for every step. Everything public counts by itself. Choose what to show of your private repositories:
 
-1. GitHub shows the README of a public repository with your own name on your profile. [Create it](https://github.com/new) if you have none.
-2. For your private repositories, [make a token](https://github.com/settings/personal-access-tokens/new?name=git-grow&description=Shows+my+commits+as+a+garden&contents=read) that may read the contents of **all repositories**, and save it in that repository as the secret `GARDEN_TOKEN`, in **Settings > Secrets and variables > Actions**. Without it only public ones count.
-3. Add this file as `.github/workflows/git-grow.yml`. It updates the branch `garden` every night.
-4. Put the picture into your README.
+| | What it shows of them | What it needs |
+|---|---|---|
+| **A. The number** | A dot for every contribution | One setting on your profile |
+| **B. Lines as well** | Lines and languages of your own repositories | A token that can only read |
+| **C. Lines everywhere** | Also those of organizations and other people | Your computer, whenever you want to update it |
+
+### A and B: every night on GitHub
+
+1. [Create the public repository](https://github.com/new) with your own name, such as `octocat/octocat`, with a README. GitHub shows it on your profile.
+2. Allow your private repositories:
+   - **A:** On your profile, open **Contribution settings** above the calendar and turn on **Private contributions**.
+   - **B:** [Make a token](https://github.com/settings/personal-access-tokens/new?name=git-grow&description=Shows+my+work+as+a+garden&expires_in=366&contents=read) and choose **All repositories** there. Save it as the secret `GARDEN_TOKEN` in the repository from step 1, in **Settings > Secrets and variables > Actions**.
+3. Add the file below as `.github/workflows/git-grow.yml`. It is the same for A and B.
+4. Wait a few minutes until there is a branch `garden`, then put the picture below into your README.
+
+### C: on your computer
+
+1. Create the same repository as above.
+2. [Install git-grow](#install) and the [GitHub CLI](https://cli.github.com), and sign in with `gh auth login`.
+3. Run this, and again whenever you want to update the garden. Leave out the file below, because it would replace this garden every night.
+
+   ```sh
+   git grow --garden --publish
+   ```
+4. Put the picture below into your README.
 
 <details>
 <summary><b>The file for your profile</b></summary>
@@ -298,20 +320,22 @@ Replace `YOUR-NAME` in all places:
 <a href="https://mechming.github.io/git-grow/#YOUR-NAME">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YOUR-NAME/YOUR-NAME/garden/garden-dark.svg">
-    <img src="https://raw.githubusercontent.com/YOUR-NAME/YOUR-NAME/garden/garden-light.svg" alt="All of my commits as a garden" width="840">
+    <img src="https://raw.githubusercontent.com/YOUR-NAME/YOUR-NAME/garden/garden-light.svg" alt="All of my work as a garden" width="840">
   </picture>
 </a>
 ```
 
 </details>
 
-**What others see:** the numbers of commits and lines for every month and language, and whether most of it is private. Names of repositories, messages, days and times never leave the workflow, not even in its log.
+**What others see:** the numbers of commits, lines and private contributions for every month, the languages, and whether most of it is private. Names of repositories, messages, days and times never leave the workflow or your computer. They are not even in the log.
 
-**What counts:** your commits on the main branch of your own repositories and those of your organizations and of others that you work on together, without merges. GitHub decides which commits are yours, so an address that is missing in [your settings](https://github.com/settings/emails) is missing here as well. A token of the kind above only sees your own private repositories. Those of organizations need a [classic token](https://github.com/settings/tokens/new?scopes=repo&description=git-grow) with the scope `repo`, which may also write.
+**What counts:** your commits on the main branch of your own repositories, those of your organizations and others that you work on together, without merges. GitHub decides which commits are yours, so an address that is missing in [your settings](https://github.com/settings/emails) is missing here as well. Private contributions of A are what GitHub counts, so they also include issues, pull requests and reviews. In B and C the private commits themselves count instead.
 
 **How long it takes:** about half a minute for 40 repositories and less than ten for 1,100.
 
-To try it first, sign in with the [GitHub CLI](https://cli.github.com) and run `git grow --garden`, or `git grow --garden torvalds` for somebody else.
+**When it stops growing,** look at the last run in the tab **Actions** of the repository, which tells what is missing. A token works for a year at most. GitHub also pauses nightly runs when nothing happens in a repository for 60 days, and has a button there to start them again.
+
+To only look at a garden, run `git grow --garden`, or `git grow --garden torvalds` for somebody else.
 
 ## What counts
 
@@ -328,7 +352,7 @@ libs/** linguist-vendored
 
 ## Privacy
 
-- **In the terminal,** git-grow only talks to your own remote. Only `--garden` asks GitHub, through its own program `gh`.
+- **In the terminal,** git-grow only talks to your own remote. Only `--garden` asks GitHub, through its own program `gh`, and only `--publish` puts something there: the pictures and sums of your garden.
 - **Folders that you drop on the website** never leave your computer.
 - **Public repositories on the website** come through the [free proxy of isomorphic-git](https://github.com/isomorphic-git/cors-proxy), which sees which one you open, because browsers may not download from GitHub, GitLab or Codeberg directly. There files above 1 MB are left out, and of very large repositories only the newest part is read.
 

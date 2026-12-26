@@ -61,11 +61,20 @@ nav .brand { display: flex; gap: 10px; align-items: center; color: var(--ink); f
 #setup .hint { margin-top: 12px; }
 .fields label + label { flex: 1 1 110px; }
 .fields input { display: block; width: 100%; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 15px; }
-.fields button { padding: 10px 20px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; cursor: pointer; }
-.fields button:hover { opacity: .85; }
 .setup #setup-problem { color: var(--removed); }
 #setup-problem:empty { display: none; }
-#setup ol { margin: 18px 0 0; padding-left: 20px; color: var(--soft); font-size: 14px; }
+#setup #setup-question { margin: 22px 0 10px; color: var(--ink); font-size: 15px; font-weight: 600; }
+#setup ol { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: step; }
+#setup li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--rule); counter-increment: step; }
+#setup li::before { content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--c0) 16%, transparent); color: var(--ink); font-size: 14px; font-weight: 600; }
+#setup li p { margin: 0; font-size: 15px; text-wrap: pretty; }
+#setup li b { color: var(--ink); font-weight: 600; }
+#setup li p a { color: var(--ink); }
+#setup li code { padding: 2px 6px; border-radius: 6px; background: var(--panel); color: var(--ink); font: 13px ui-monospace, monospace; }
+#setup li div { display: flex; flex-wrap: wrap; gap: 8px; }
+#setup li div > * { padding: 8px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+#setup li div > :hover { border-color: var(--soft); }
+@media (max-width: 720px) { #setup li div { grid-column: 2 / -1; } #setup li div:empty { display: none; } }
 #setup details { margin-top: 12px; color: var(--soft); font-size: 14px; }
 #setup summary { cursor: pointer; }
 #setup pre { overflow-x: auto; margin: 10px 0 0; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); color: var(--ink); font: 13px/1.5 ui-monospace, monospace; }

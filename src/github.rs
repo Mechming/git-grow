@@ -1,16 +1,23 @@
-//! Asks GitHub which repositories a person has and which addresses are theirs.
-//! The program `gh` does it, because it knows how to sign in.
+//! Asks GitHub which repositories a person has, which addresses are theirs and how
+//! much they did in private. The program `gh` does it, because it knows how to sign
+//! in.
 
-use crate::model::Result;
+use crate::model::{Result, problem};
+use chrono::Datelike;
 use git_grow_core::history::person;
 use rustc_hash::FxHashSet;
 use serde_json::{Value, json};
 use std::io::Write;
+use std::ops::Range;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 pub struct Owner {
     pub login: String,
+    /// GitHub gives one to everybody.
+    pub number: u64,
+    /// Whether it is their own token.
+    pub signed_in: bool,
     /// The addresses in their commits, as `history::person` writes them.
     pub addresses: FxHashSet<u64>,
     /// Those with their commits. The originals come before the forks.
@@ -40,8 +47,12 @@ const COMMITS: &str = "query($ids: [ID!]!, $person: ID!) { nodes(ids: $ids) { ..
         history(first: 30, author: { id: $person }) { nodes { author { email } } }
     } } }
 } } }";
-/// GitHub gives up when it has to look through too many histories at once.
+const YEARS: &str = "query($login: String!) { user(login: $login) {
+    contributionsCollection { contributionYears }
+} }";
+/// GitHub gives up when it has to look through too many histories or months at once.
 const TOGETHER: usize = 20;
+const YEAR: usize = 12;
 const THREADS: usize = 8;
 
 impl Owner {
@@ -51,11 +62,8 @@ impl Owner {
         let login = login.unwrap_or(&me).to_owned();
         // Only this shows the private repositories of organizations, but for
         // other people it would show nothing at all.
-        let mine = me.eq_ignore_ascii_case(&login).then_some([
-            "OWNER",
-            "COLLABORATOR",
-            "ORGANIZATION_MEMBER",
-        ]);
+        let signed_in = me.eq_ignore_ascii_case(&login);
+        let mine = signed_in.then_some(["OWNER", "COLLABORATOR", "ORGANIZATION_MEMBER"]);
         let (mut repositories, mut after) = (Vec::new(), Value::Null);
         let user = loop {
             let data = ask(ACCOUNT, &json!({ "login": login, "after": after, "mine": mine }))?;
@@ -71,13 +79,14 @@ impl Owner {
             }
         };
         let login = text(&user["login"]);
+        let number = user["databaseId"].as_u64().unwrap_or(0);
         repositories.sort_unstable();
         repositories.dedup();
 
         // GitHub knows who has which address, so nobody has to list theirs.
         let hidden = format!("{login}@users.noreply.github.com");
         let mut addresses = FxHashSet::default();
-        addresses.insert(person(format!("{}+{hidden}", user["databaseId"]).as_bytes()));
+        addresses.insert(person(format!("{number}+{hidden}").as_bytes()));
         addresses.insert(person(hidden.as_bytes()));
         let answers = own_commits(&repositories, &text(&user["id"]));
         let mut answers = answers.into_iter();
@@ -90,8 +99,50 @@ impl Owner {
             // GitHub could not tell, so the history itself has to.
             None => true,
         });
-        Ok(Self { login, addresses, repositories })
+        Ok(Self { login, number, signed_in, addresses, repositories })
     }
+
+    /// The months in which they did something that this token cannot read, and how
+    /// often. GitHub only tells it when they allow it in their settings.
+    pub fn hidden(&self) -> Result<Vec<(i64, u64)>> {
+        let years = ask(YEARS, &json!({ "login": self.login }))?;
+        let years = &years["user"]["contributionsCollection"]["contributionYears"];
+        let months: Vec<_> = years
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+            .flat_map(|year| (0..12).map(move |month| year * 12 + month))
+            .collect();
+        let counts = in_parts(months.len(), YEAR, |part| {
+            let months = &months[part];
+            let user = ask(&count_hidden(months), &json!({ "login": self.login })).ok()?;
+            let count =
+                |at: usize| user["user"][format!("m{at}")]["restrictedContributionsCount"].as_u64();
+            (0..months.len()).map(count).collect()
+        });
+        let counts: Option<Vec<u64>> = counts.into_iter().collect();
+        let counts = counts.ok_or("GitHub did not tell the number of private contributions.")?;
+        Ok(months.into_iter().zip(counts).filter(|(_, count)| *count > 0).collect())
+    }
+}
+
+/// Asks for several months at once, because there is no list of them.
+fn count_hidden(months: &[i64]) -> String {
+    let first = |month: i64| {
+        let (year, month) = (month.div_euclid(12) as i32, month.rem_euclid(12) as u32 + 1);
+        chrono::NaiveDate::from_ymd_opt(year, month, 1).unwrap_or_default()
+    };
+    let parts = months.iter().enumerate().map(|(at, &month)| {
+        let (from, days) = (first(month), (first(month + 1) - first(month)).num_days());
+        let to = from.with_day(days as u32).unwrap_or(from);
+        format!(
+            "m{at}: contributionsCollection(from: \"{from}T00:00:00Z\", to: \"{to}T23:59:59Z\") {{ \
+             restrictedContributionsCount }} "
+        )
+    });
+    let parts: String = parts.collect();
+    format!("query($login: String!) {{ user(login: $login) {{ {parts} }} }}")
 }
 
 fn text(value: &Value) -> String {
@@ -111,11 +162,24 @@ fn found(node: &Value) -> Option<Repository> {
 /// The addresses in the commits of a person for every repository, or `None` if
 /// GitHub did not answer.
 fn own_commits(repositories: &[Repository], person: &str) -> Vec<Option<Vec<u64>>> {
-    let answers = Mutex::new(vec![None; repositories.len()]);
-    let jobs: Vec<_> = (0..repositories.len()).step_by(TOGETHER).rev().collect();
-    let jobs = Mutex::new(
-        jobs.into_iter().map(|at| at..(at + TOGETHER).min(repositories.len())).collect::<Vec<_>>(),
-    );
+    let answers = in_parts(repositories.len(), TOGETHER, |part| {
+        let ids: Vec<_> = repositories[part].iter().map(|it| &it.id).collect();
+        let data = ask(COMMITS, &json!({ "ids": ids, "person": person })).ok()?;
+        Some(data["nodes"].as_array()?.iter().map(addresses).collect())
+    });
+    answers.into_iter().map(Option::flatten).collect()
+}
+
+/// Asks for `count` things, several at once. When that is too much for GitHub, it
+/// asks for fewer. What stays `None` has no answer.
+fn in_parts<T: Send>(
+    count: usize,
+    together: usize,
+    ask: impl Fn(Range<usize>) -> Option<Vec<T>> + Sync,
+) -> Vec<Option<T>> {
+    let answers = Mutex::new((0..count).map(|_| None).collect::<Vec<_>>());
+    let jobs = (0..count).step_by(together).rev().map(|at| at..(at + together).min(count));
+    let jobs = Mutex::new(jobs.collect::<Vec<_>>());
     std::thread::scope(|scope| {
         for _ in 0..THREADS {
             scope.spawn(|| {
@@ -124,22 +188,12 @@ fn own_commits(repositories: &[Repository], person: &str) -> Vec<Option<Vec<u64>
                     // The rest of a job that was too large stays with this thread.
                     let mut open = vec![range];
                     while let Some(range) = open.pop() {
-                        let ids: Vec<_> =
-                            repositories[range.clone()].iter().map(|it| &it.id).collect();
-                        match ask(COMMITS, &json!({ "ids": ids, "person": person })) {
-                            Ok(data) => {
-                                let mut answers = answers.lock().expect("no thread stopped");
-                                for (at, node) in
-                                    range.zip(data["nodes"].as_array().into_iter().flatten())
-                                {
-                                    answers[at] = addresses(node);
-                                }
-                            }
-                            Err(_) if range.len() > 1 => {
-                                let middle = range.start + range.len() / 2;
-                                open.extend([range.start..middle, middle..range.end]);
-                            }
-                            Err(_) => {}
+                        if let Some(found) = ask(range.clone()) {
+                            let mut answers = answers.lock().expect("no thread stopped");
+                            range.zip(found).for_each(|(at, found)| answers[at] = Some(found));
+                        } else if range.len() > 1 {
+                            let middle = range.start + range.len() / 2;
+                            open.extend([range.start..middle, middle..range.end]);
                         }
                     }
                 }
@@ -155,9 +209,24 @@ fn addresses(node: &Value) -> Option<Vec<u64>> {
     Some(emails.map(|email| person(email.as_bytes())).collect())
 }
 
+/// Runs Git, which asks `gh` for the token when it needs one. What it says stays
+/// unsaid, because it can contain names of private repositories.
+pub fn git(arguments: &[&str], input: &str, variables: &[(&str, &str)]) -> Result<()> {
+    let mut command = Command::new("git");
+    command.args(["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]);
+    command.args(arguments).env("GIT_TERMINAL_PROMPT", "0").envs(variables.iter().copied());
+    command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = command.spawn().map_err(problem)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(input.as_bytes());
+    }
+    let status = child.wait().map_err(problem)?;
+    if status.success() { Ok(()) } else { Err("Git stopped with a problem.".into()) }
+}
+
 /// Problems that concern only a part of the answer stay unsaid, because they can
 /// contain names of private repositories.
-fn ask(query: &str, variables: &Value) -> Result<Value> {
+pub fn ask(query: &str, variables: &Value) -> Result<Value> {
     let mut child = Command::new("gh")
         .args(["api", "graphql", "--input", "-"])
         .env("GH_PROMPT_DISABLED", "1")
@@ -202,6 +271,24 @@ mod tests {
         found.sort_unstable();
         assert_eq!(found.iter().map(|it| &*it.name).collect::<Vec<_>>(), ["me/b", "me/a"]);
         assert!(found[0].private && found[0].size == 5);
+    }
+
+    #[test]
+    fn asks_for_less_when_it_was_too_much() {
+        let few = |part: Range<usize>| (part.len() < 3).then(|| part.map(|at| at * 2).collect());
+        let all: Vec<_> = (0..45).map(|at| Some(at * 2)).collect();
+        assert_eq!(in_parts(45, 20, few), all);
+        assert_eq!(in_parts(0, 20, few), []);
+        // One of them never works, which does not harm the others.
+        let broken = |part: Range<usize>| (!part.contains(&3)).then(|| part.collect());
+        assert_eq!(in_parts(5, 5, broken), [Some(0), Some(1), Some(2), None, Some(4)]);
+    }
+
+    #[test]
+    fn months_have_all_of_their_days() {
+        let query = count_hidden(&[2024 * 12 + 1, 2026 * 12 + 11]);
+        assert!(query.contains(r#"m0: contributionsCollection(from: "2024-02-01T00:00:00Z", to: "2024-02-29T23:59:59Z")"#));
+        assert!(query.contains(r#"m1: contributionsCollection(from: "2026-12-01T00:00:00Z", to: "2026-12-31T23:59:59Z")"#));
     }
 
     #[test]

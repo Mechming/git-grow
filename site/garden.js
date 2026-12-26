@@ -21,20 +21,26 @@ export function garden(root, data) {
   };
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const net = item => item.added - item.removed;
+  /** What the large number counts: lines, or without any code the private contributions. */
+  const amount = item => data.commits ? net(item) : item.hidden;
   const variable = at => data.languages[at] === "Other" || at >= data.languages.length ? "--other" : `--c${at}`;
 
   // ---------------------------------------------------------------- words
 
-  const total = html("b", {}, number(net(data)));
-  const dot = data.per === 1 ? "One dot per commit" : `One dot for ${number(data.per)} commits`;
+  const total = html("b", {}, number(amount(data)));
+  const thing = data.hidden ? "contribution" : "commit";
+  const dot = data.per === 1 ? `One dot per ${thing}` : `One dot for ${number(data.per)} ${thing}s`;
+  const what = !data.commits ? "private contributions" : `net lines of ${data.hidden ? "public " : ""}code in ${count(data.commits, "commit")}`;
   const name = html("a", { href: `https://github.com/${encodeURIComponent(data.name)}` }, data.name);
   const legend = html("div", { class: "legend" }, ...data.languages.map((language, at) =>
-    html("span", {}, html("i", { style: `background: var(${variable(at)})` }), language)));
+    html("span", {}, html("i", { style: `background: var(${variable(at)})` }), language)),
+    data.hidden ? html("span", {}, html("i", { class: "private" }), "Private") : null);
   const about = html("div", { class: "about" },
     html("h1", {}, name), total,
-    html("p", {}, `net lines of code in ${count(data.commits, "commit")} since ${data.since}`),
+    html("p", {}, `${what} since ${data.since}`),
+    data.commits && data.hidden ? html("p", {}, `and ${count(data.hidden, "private contribution")}`) : null,
     legend);
-  const canvas = html("canvas", { tabindex: 0, role: "img", "aria-label": `${count(data.flowers.length, "flower")}, one for every ${data.period} with commits. Use the arrow keys to go through them, or the table below.` });
+  const canvas = html("canvas", { tabindex: 0, role: "img", "aria-label": `${count(data.flowers.length, "flower")}, one for every ${data.period} with ${thing}s. Use the arrow keys to go through them, or the table below.` });
   const sky = Math.min(...data.flowers.map(flower => flower.y - flower.radius)) / data.width;
   const field = html("div", { class: "field", style: `--sky: ${Math.max(0, sky)}` }, canvas);
   const spoken = html("p", { class: "unseen", role: "status" });
@@ -42,8 +48,8 @@ export function garden(root, data) {
   const again = html("button", { type: "button", class: "play" }, "Grow again");
   const cells = (tag, ...texts) => html("tr", {}, ...texts.map(text => html(tag, {}, text)));
   const table = html("details", {}, html("summary", {}, "Show as a table"), html("div", { class: "scroll" }, html("table", {},
-    cells("th", data.period[0].toUpperCase() + data.period.slice(1), "Commits", "Net lines", "Added", "Removed"),
-    ...data.flowers.toReversed().map(flower => cells("td", flower.label, number(flower.commits), number(net(flower)), number(flower.added), number(flower.removed))))));
+    cells("th", data.period[0].toUpperCase() + data.period.slice(1), "Commits", "Net lines", "Added", "Removed", ...(data.hidden ? ["Private contributions"] : [])),
+    ...data.flowers.toReversed().map(flower => cells("td", flower.label, number(flower.commits), number(net(flower)), number(flower.added), number(flower.removed), ...(data.hidden ? [number(flower.hidden)] : []))))));
   const page = html("div", { class: "dashboard garden" },
     html("div", { class: "bed" }, about, field, spoken),
     html("div", { class: "below" },
@@ -57,9 +63,9 @@ export function garden(root, data) {
   // --------------------------------------------------------------- plants
 
   const seeds = data.flowers.map(flower => {
-    const all = flower.dots.reduce((a, b) => a + b, 0), space = (flower.radius - 1) / Math.sqrt(all);
+    const all = flower.dots.reduce((a, b) => a + b, flower.buds), space = (flower.radius - 1) / Math.sqrt(all);
     // One ring for every language, the most frequent one outside.
-    const rings = flower.dots.map((many, language) => ({ many, language })).sort((a, b) => a.many - b.many || a.language - b.language);
+    const rings = [...flower.dots, flower.buds].map((many, language) => ({ many, language })).sort((a, b) => a.many - b.many || a.language - b.language);
     const dots = rings.flatMap(({ many, language }) => Array(many).fill(language)).map((language, i) => {
       const far = all === 1 ? 0 : space * Math.sqrt(i + .5), angle = flower.root + i * TURN;
       // Place in the flower, and how far away it is at the moment.
@@ -73,6 +79,8 @@ export function garden(root, data) {
   const end = Math.max(...seeds.map(seed => seed.begin + .6 + seed.opening)) + .5;
 
   const { width, height, ground } = data;
+  /** Position of private contributions among the languages and "Other". */
+  const PRIVATE = data.flowers[0].dots.length;
   const context = canvas.getContext("2d");
   let scale = 1, colors = {}, dark = false, glows = [];
   function resize() {
@@ -85,8 +93,8 @@ export function garden(root, data) {
   function paint() {
     const probe = page.appendChild(html("i"));
     const color = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
-    colors = { ink: color("--ink"), soft: color("--soft"), rule: color("--rule"), stem: color("--stem"), groups: data.languages.map((_, at) => color(variable(at))) };
-    colors.groups.push(color("--other"));
+    colors = { ink: color("--ink"), soft: color("--soft"), rule: color("--rule"), stem: color("--stem"), groups: data.flowers[0].dots.map((_, at) => color(variable(at))) };
+    colors.groups.push(color("--private"));
     const [, ...sky] = color("--bg").match(/(\d+)\D+(\d+)\D+(\d+)/);
     dark = sky.reduce((a, b) => a + +b, 0) < 380;
     probe.remove();
@@ -131,11 +139,14 @@ export function garden(root, data) {
     const line = (words, value) => html("div", {}, words, html("b", {}, value));
     const parts = flower.parts.map(([commits, lines], at) => ({ commits, lines, at })).filter(part => part.commits).sort((a, b) => b.commits - a.commits);
     const fill = ({ at }) => `background: var(${variable(at)})`;
-    tip.replaceChildren(
-      html("b", { class: "when" }, flower.label),
+    const code = flower.commits ? [
       line("Commits", number(flower.commits)), line("Net lines", number(net(flower))),
-      line("Added", number(flower.added)), line("Removed", number(flower.removed)),
-      html("div", { class: "bar" }, ...parts.map(part => html("i", { style: `--n: ${part.commits}; ${fill(part)}` }))),
+      line("Added", number(flower.added)), line("Removed", number(flower.removed))] : [];
+    tip.replaceChildren(
+      html("b", { class: "when" }, flower.label), ...code,
+      ...(flower.hidden ? [line("Private contributions", number(flower.hidden))] : []),
+      html("div", { class: "bar" }, ...parts.map(part => html("i", { style: `--n: ${part.commits}; ${fill(part)}` })),
+        flower.hidden ? html("i", { class: "private", style: `--n: ${flower.hidden}` }) : null),
       ...parts.map(part => html("div", { class: "language" }, html("i", { style: fill(part) }), data.languages[part.at] ?? "Other", html("b", {}, count(part.commits, "commit")))));
     const { left, top, size } = where(), home = page.getBoundingClientRect();
     const own = tip.getBoundingClientRect(), far = (flower.radius * 1.35 + 14) * size;
@@ -185,7 +196,7 @@ export function garden(root, data) {
     choose(seeds[next]);
     const { flower } = seeds[next];
     field.scrollTo({ left: flower.x / width * canvas.clientWidth - field.clientWidth / 2 });
-    spoken.textContent = `${flower.label}: ${count(flower.commits, "commit")}, ${number(net(flower))} net lines`;
+    spoken.textContent = `${flower.label}: ${count(flower.commits, "commit")}, ${number(net(flower))} net lines${flower.hidden ? `, ${count(flower.hidden, "private contribution")}` : ""}`;
   });
   canvas.addEventListener("blur", () => choose(null));
 
@@ -209,8 +220,8 @@ export function garden(root, data) {
     if (!calm) for (let left = passed; left > 0; left -= 1 / 120) move(Math.min(left, 1 / 120), time);
     draw(time, calm);
     let grown = 0;
-    for (const seed of seeds) grown += net(seed.flower) * clamp((time - seed.begin - .4) / (seed.opening + .2), 0, 1);
-    total.textContent = number(time > end ? net(data) : grown);
+    for (const seed of seeds) grown += amount(seed.flower) * clamp((time - seed.begin - .4) / (seed.opening + .2), 0, 1);
+    total.textContent = number(time > end ? amount(data) : grown);
     if (!calm) wake();
   }
 
@@ -303,7 +314,7 @@ export function garden(root, data) {
       if (light > 0) {
         const alpha = context.globalAlpha;
         context.globalAlpha = alpha * light;
-        context.drawImage(glows[Math.min(seed.main, glows.length - 1)], hx - far, hy - far, 2 * far, 2 * far);
+        context.drawImage(glows[seed.main], hx - far, hy - far, 2 * far, 2 * far);
         context.globalAlpha = alpha;
       }
       const size = seed.space * .7 * (1 + .14 * seed.glow);
@@ -311,10 +322,18 @@ export function garden(root, data) {
         const part = calm ? 1 : pop((time - seed.begin - .6 - seed.opening * i / seed.dots.length) / .45);
         if (part <= 0) return;
         const [x, y] = spot(seed, dot, hx, hy);
-        context.fillStyle = colors.groups[Math.min(dot.language, colors.groups.length - 1)];
+        // Nobody knows what is in the private ones.
+        const empty = dot.language === PRIVATE;
         context.beginPath();
-        context.arc(x + dot.x, y + dot.y, size * part, 0, 7);
+        context.arc(x + dot.x, y + dot.y, Math.max(.4, size - (empty ? .6 : 0)) * part, 0, 7);
+        context.fillStyle = context.strokeStyle = colors.groups[dot.language];
+        if (!empty) return context.fill();
+        const alpha = context.globalAlpha;
+        context.globalAlpha = alpha * .28;
         context.fill();
+        context.globalAlpha = alpha;
+        context.lineWidth = 1.3;
+        context.stroke();
       });
     }
     context.globalAlpha = 1;

@@ -101,7 +101,7 @@ mod tests {
         example.write("private-name.rs", &lines(12));
         example.commit("secret message");
         let commits = example.read(&[]).commits;
-        let garden = garden::plant("me</script>", &commits, true, 1_800_000_000).unwrap();
+        let garden = garden::plant("me</script>", &commits, &[], true, 1_800_000_000).unwrap();
         let page = render_garden(&garden).unwrap();
         assert!(!page.contains("/*DATA*/"));
         assert_eq!(page.matches("</script>").count(), 1);
