@@ -42,7 +42,7 @@ struct Options {
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
-    /// Write light.svg, dark.svg and card.svg into a folder
+    /// Write light.svg, dark.svg, card.svg, banner.svg and badge.svg into a folder
     #[arg(long, value_name = "FOLDER")]
     svg: Option<PathBuf>,
     /// Print the statistics as JSON

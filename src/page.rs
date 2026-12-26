@@ -7,6 +7,15 @@ use git_grow_core::picture::{self, Theme};
 use git_grow_core::report;
 use std::path::{Path, PathBuf};
 
+/// The pictures with the full name of the repository. READMEs link to them, so
+/// their names stay the same.
+type Draw = fn(&Data, &str) -> String;
+const SMALL: [(&str, Draw); 3] = [
+    ("card.svg", picture::draw_card),
+    ("banner.svg", picture::draw_banner),
+    ("badge.svg", picture::draw_badge),
+];
+
 pub fn write(data: &Data, source: &Source, to: Option<&Path>) -> Result<PathBuf> {
     let text = render(data, source)?;
     let path = match to {
@@ -21,7 +30,8 @@ pub fn write(data: &Data, source: &Source, to: Option<&Path>) -> Result<PathBuf>
     Ok(path.canonicalize().unwrap_or(path))
 }
 
-/// Writes a picture for light pages, one for dark pages and a card into a folder.
+/// Writes all pictures into a folder: everything for light and for dark pages, and
+/// a card, a banner and a badge.
 pub fn write_pictures(data: &Data, source: &Source, folder: &Path) -> Result<()> {
     let failed = |error| format!("Could not write to {}: {error}", folder.display());
     std::fs::create_dir_all(folder).map_err(failed)?;
@@ -29,8 +39,9 @@ pub fn write_pictures(data: &Data, source: &Source, folder: &Path) -> Result<()>
         let picture = picture::draw(data, &source.name, theme);
         std::fs::write(folder.join(name), picture).map_err(failed)?;
     }
-    let card = picture::draw_card(data, source.full_name());
-    std::fs::write(folder.join("card.svg"), card).map_err(failed)?;
+    for (name, draw) in SMALL {
+        std::fs::write(folder.join(name), draw(data, source.full_name())).map_err(failed)?;
+    }
     Ok(())
 }
 
@@ -68,10 +79,11 @@ mod tests {
 
         let folder = example.path().join("pictures");
         write_pictures(&example.read(&[]), &example.source(&[]), &folder).unwrap();
-        for name in ["light.svg", "dark.svg", "card.svg"] {
+        for name in ["light.svg", "dark.svg", "card.svg", "banner.svg", "badge.svg"] {
             let picture = std::fs::read_to_string(folder.join(name)).unwrap();
             assert!(picture.starts_with("<svg ") && picture.ends_with("</svg>\n"));
-            assert!(picture.contains("me/thing: 3 lines of code") || !name.contains("card"));
+            let small = SMALL.iter().any(|(small, _)| *small == name);
+            assert_eq!(picture.contains("me/thing: 3 lines of code"), small);
             assert!(picture.contains("thing: 3 lines of code") && !picture.contains("secret"));
         }
     }

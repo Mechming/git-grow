@@ -8,8 +8,9 @@ Lines of code over time and every single commit, in the browser, in the terminal
 [![Tests](https://github.com/Mechming/git-grow/actions/workflows/test.yml/badge.svg)](https://github.com/Mechming/git-grow/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/Mechming/git-grow?color=338ced)](https://github.com/Mechming/git-grow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-338ced)](LICENSE)
+[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/Mechming/git-grow)
 
-**[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [What counts](#what-counts) · [Privacy](#privacy)
+**[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [Badges](#badges-and-banners) · [What counts](#what-counts) · [Privacy](#privacy)
 
 <a href="https://mechming.github.io/git-grow/django/django/"><img src="docs/website.gif" alt="The history of Django plays: lines of code by language and every commit as a dot" width="520"></a>
 
@@ -21,6 +22,7 @@ Lines of code over time and every single commit, in the browser, in the terminal
 |---|---|
 | **A public repository** | Open **[mechming.github.io/git-grow](https://mechming.github.io/git-grow/)** and enter its address |
 | **A project on your computer** | [Install git-grow](#install) and run `git grow` in its folder |
+| **A badge or banner in your README** | [Copy one line](#badges-and-banners) |
 | **Your repository on GitHub, always current** | Fill in **[this form](https://mechming.github.io/git-grow/#setup)**, which adds one small file |
 
 > [!TIP]
@@ -71,7 +73,7 @@ git grow -h                      # all options
 | `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
 | `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
 | `--html[=FILE]` | Write a web page that works offline, and open it |
-| `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg` and a small `card.svg` |
+| `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg`, and `banner.svg`, `badge.svg` and `card.svg` for a README |
 | `--json` | Print everything as JSON |
 | `-p`, `--plain` | Print a summary, which also happens without a terminal |
 | `--no-open` | Do not open a browser |
@@ -108,7 +110,7 @@ GitHub can keep the statistics of your repository current. **[This form](https:/
 |---|---|---|
 | **Where** | Its own page on GitHub Pages | The branch `git-grow` with charts and a link to the interactive page |
 | **Private repositories** | No, the page is public | Yes, nothing leaves GitHub |
-| **Updates** | With every push | Once a day |
+| **Updates** | With every push | With every push |
 | **Before you start** | Choose **GitHub Actions** as the source in **Settings > Pages**. This replaces the page that is there now | Nothing |
 | **Looks like this** | [Django](https://mechming.github.io/git-grow/django/django/) | [This repository](https://github.com/Mechming/git-grow/tree/git-grow) |
 
@@ -146,11 +148,10 @@ jobs:
 name: git-grow
 
 on:
-  schedule:
-    - cron: "23 4 * * *"
   push:
     branches: [main]
-    paths: [.github/workflows/git-grow.yml]
+  schedule:
+    - cron: "23 4 1 * *"
   workflow_dispatch:
 
 permissions:
@@ -160,6 +161,8 @@ jobs:
   statistics:
     uses: Mechming/git-grow/.github/workflows/publish-private.yml@v1
 ```
+
+It also runs once a month, because GitHub deletes the interactive page after 90 days. Every run takes about a minute of the time that private repositories have for workflows. If you push very often, replace the two lines of `push` with a daily `cron: "23 4 * * *"`.
 
 </details>
 
@@ -182,17 +185,57 @@ This also adds the statistics to a website that you already publish.
 
 </details>
 
-### A card for your README
+## Badges and banners
+
+### A button, without any setup
+
+[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/BurntSushi/ripgrep)
+
+It opens the history of your repository. Replace `OWNER/REPOSITORY`:
+
+```md
+[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/OWNER/REPOSITORY)
+```
+
+For GitLab and Codeberg, open your repository [on the website](https://mechming.github.io/git-grow/) and choose **Copy for README**.
+
+### A banner and a badge with your numbers
+
+<a href="https://mechming.github.io/git-grow/django/django/"><img src="https://mechming.github.io/git-grow/django/django/banner.svg" alt="Lines of code of Django over time" width="100%"></a>
+
+<a href="https://mechming.github.io/git-grow/django/django/"><img src="https://mechming.github.io/git-grow/django/django/badge.svg" alt="Lines of code of Django"></a>
+
+The banner plays the whole history when somebody opens your README. [Add git-grow to your repository](#add-it-to-your-repository) first, then copy this. The [form](https://mechming.github.io/git-grow/#setup) also fills it in for you.
+
+<details open>
+<summary><b>With the page for everyone</b></summary>
+
+```html
+<a href="https://OWNER.github.io/REPOSITORY/"><img src="https://OWNER.github.io/REPOSITORY/banner.svg" alt="Lines of code over time" width="100%"></a>
+<a href="https://OWNER.github.io/REPOSITORY/"><img src="https://OWNER.github.io/REPOSITORY/badge.svg" alt="Lines of code"></a>
+```
+
+</details>
+
+<details>
+<summary><b>With the branch for people with access</b></summary>
+
+```html
+<a href="../../tree/git-grow"><img src="../../raw/git-grow/banner.svg" alt="Lines of code over time" width="100%"></a>
+<a href="../../tree/git-grow"><img src="../../raw/git-grow/badge.svg" alt="Lines of code"></a>
+```
+
+</details>
+
+There is also `card.svg`, a larger picture with every commit:
 
 <a href="../../tree/git-grow"><img src="../../raw/git-grow/card.svg" alt="Lines of code of git-grow over time" width="420"></a>
 
-With the branch `git-grow`, this shows a card that is always current:
+### How they stay current
 
-```html
-<a href="../../tree/git-grow"><img src="../../raw/git-grow/card.svg" alt="Lines of code over time" width="600"></a>
-```
-
-With a page for everyone, the picture is `https://OWNER.github.io/REPOSITORY/card.svg`.
+- **The button** has nothing that gets old. The page behind it reads the repository when somebody opens it.
+- **Banner, badge and card** are drawn again after every push to your main branch, which takes about a minute. GitHub can show the old picture for up to ten more minutes.
+- **New versions of git-grow** arrive by themselves, because the workflow uses `@v1`.
 
 ## What counts
 

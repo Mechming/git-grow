@@ -97,6 +97,9 @@ await mkdir(folder, { recursive: true });
 const files = ["dashboard.css", "site.css", "dashboard.js", "engine.js", "site.js", "stars.js", "worker.js", "icon.svg", "preview.png", "install.sh"];
 await Promise.all([buildEngine(), ...files.map(file => copyFile(here(file), join(folder, file)))]);
 
+// Other READMEs show this picture, so its address must not change.
+await copyFile(here("button.svg"), join(folder, "button.svg"));
+
 const names = (await readFile(here("examples.txt"), "utf8")).split("\n").filter(Boolean).slice(0, limit);
 if (program) {
   const work = await mkdtemp(join(tmpdir(), "examples-")), results = [];
