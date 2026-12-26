@@ -35,6 +35,12 @@ python3 -m http.server --directory dist
 
 The engine should stay exact and fast. The tests compare it with simple but slow ways to get the same numbers. When you change how it counts, compare a large repository with `git log --minimal --numstat`.
 
+## Pull requests
+
+GitHub runs the tests on Linux, macOS and Windows, and all three have to pass. For your first pull request they wait until a maintainer starts them. Everybody follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems [in private](SECURITY.md).
+
 ## Release
 
 Change the version in `Cargo.toml`, run `cargo check` and push a tag such as `v1.2.3`. The [workflow](.github/workflows/release.yml) builds the program for all systems and moves the tag `v1`, which other repositories use.
+
+Version tags and the files of a release are locked, nobody can move or replace them. When a release fails, run the workflow again, or use the next version if the code has to change.
