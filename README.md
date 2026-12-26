@@ -7,6 +7,13 @@ Shows how the code of a Git repository grew, in the terminal and [in the browser
 - **Commits:** all commits by size or time, linked to GitHub, GitLab or Codeberg
 - **Files:** a map of all folders and files that you can walk through
 
+<a href="../../tree/repo-stats">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../raw/repo-stats/dark.svg">
+    <img src="../../raw/repo-stats/light.svg" alt="The statistics of this repository">
+  </picture>
+</a>
+
 ## In the browser
 
 Open [mechming.github.io/repo-stats](https://mechming.github.io/repo-stats/) and enter a public repository on GitHub, GitLab or Codeberg, or drop the folder of a repository from your computer. The same Rust engine as in the terminal then runs in the browser. Links such as `mechming.github.io/repo-stats/#django/django` open a repository directly.
