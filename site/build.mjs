@@ -87,21 +87,14 @@ async function calculate(name, work) {
   return { data, entry: { name, date, growth, languages: data.languages, lines, commits, since } };
 }
 
-/** Commits as [x, y, radius, language], x and y from 0 to 1000, the radius in tenths. */
-function stars({ name, commits }) {
+/** The commits behind the title, not all of them when there are very many. */
+function stars({ name, web, languages, commits }) {
   const every = Math.ceil(commits.length / MOST_STARS);
-  // By their number and not by their date, so that they cover the whole width.
-  const dots = commits.filter((_, i) => i % every === 0).map(([time, added, removed, , , language], i, all) => [
-    Math.round(i / all.length * 1000),
-    Math.round(time % DAY / DAY * 1000),
-    Math.round(Math.min(26, 1.5 + Math.sqrt(added + removed) * .4) * 10),
-    language,
-  ]);
-  return { name, dots };
+  return { name, web, languages, commits: commits.filter((_, i) => i % every === 0) };
 }
 
 await mkdir(folder, { recursive: true });
-const files = ["dashboard.css", "site.css", "dashboard.js", "engine.js", "site.js", "worker.js", "icon.svg", "preview.png", "install.sh"];
+const files = ["dashboard.css", "site.css", "dashboard.js", "engine.js", "site.js", "stars.js", "worker.js", "icon.svg", "preview.png", "install.sh"];
 await Promise.all([buildEngine(), ...files.map(file => copyFile(here(file), join(folder, file)))]);
 
 const names = (await readFile(here("examples.txt"), "utf8")).split("\n").filter(Boolean).slice(0, limit);
@@ -127,7 +120,8 @@ if (program) {
   results.sort((a, b) => names.indexOf(a.entry.name) - names.indexOf(b.entry.name));
   const behind = results.find(({ entry }) => entry.name === STARS) ?? results[0];
   const repositories = results.map(({ entry }) => entry);
-  await writeFile(join(folder, "examples.json"), JSON.stringify({ repositories, stars: stars(behind.data) }));
+  await writeFile(join(folder, "examples.json"), JSON.stringify({ repositories }));
+  await writeFile(join(folder, "stars.json"), JSON.stringify(stars(behind.data)));
   const addresses = ["", ...repositories.map(({ name }) => `${name}/`)];
   const entries = addresses.map(path => `<url><loc>${ADDRESS}${path}</loc><lastmod>${today.toISOString().slice(0, 10)}</lastmod></url>`);
   await writeFile(join(folder, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries.join("")}</urlset>\n`);

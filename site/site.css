@@ -7,7 +7,14 @@ nav .brand { display: flex; gap: 10px; align-items: center; color: var(--ink); f
 [hidden] { display: none !important; }
 
 .hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: min(640px, 78vh); overflow: hidden; }
-#stars { position: absolute; inset: 0; width: 100%; height: 100%; mask-image: radial-gradient(ellipse 46% 42% at 50% 48%, #0002 40%, #000 100%); }
+#stars { position: absolute; inset: 0; width: 100%; height: 100%; mask-image: radial-gradient(ellipse 46% 42% at 50% 48%, #0002 40%, #000 100%), linear-gradient(#0000, #000 48px calc(100% - 48px), #0000); mask-composite: intersect; }
+#marks { position: absolute; inset: 0; font-size: 12px; line-height: 1.35; pointer-events: none; }
+#marks p { position: absolute; top: 0; left: 0; width: max-content; max-width: 200px; margin: 0; color: var(--soft); opacity: 0; text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 12px var(--bg); transition: opacity .8s; }
+#marks b { display: -webkit-box; text-wrap: balance; overflow: hidden; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#marks .on, #years .on { opacity: 1; }
+.tip.commit { width: max-content; transition: opacity .15s, display .15s; transition-behavior: allow-discrete; }
+.tip.commit .note { margin: 0 0 4px; font-weight: 600; }
+.tip.commit code { float: right; padding-left: 16px; font: 12px/1.6 ui-monospace, monospace; }
 .words { position: relative; width: min(720px, 100%); padding: 48px 24px; text-align: center; }
 .words h1 { margin: 0; font-size: clamp(38px, 10vw, 80px); font-weight: 680; letter-spacing: -.05em; line-height: 1; }
 .words > p { margin: 18px 0 0; color: var(--soft); font-size: clamp(16px, 2vw, 19px); text-wrap: balance; }
@@ -23,7 +30,11 @@ nav .brand { display: flex; gap: 10px; align-items: center; color: var(--ink); f
 .words .trick { margin-top: 6px; }
 .trick b { color: var(--ink); font-weight: 500; }
 .folder button { padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-#source { position: absolute; right: 24px; bottom: 14px; margin: 0; color: var(--soft); font-size: 12px; }
+#foot { position: absolute; right: 0; bottom: 0; left: 0; padding-bottom: 12px; color: var(--soft); font-size: 12px; pointer-events: none; }
+#years { position: relative; height: 24px; }
+#years span { position: absolute; padding-left: 5px; border-left: 1px solid var(--rule); line-height: 1.2; opacity: 0; transition: opacity .8s; font-variant-numeric: tabular-nums; }
+#source { margin: 0; padding: 0 24px; text-align: center; text-wrap: balance; }
+#source a { color: var(--ink); pointer-events: auto; }
 
 .gallery { max-width: 1200px; margin: 0 auto; padding: 24px 24px 0; }
 .gallery h2 { margin: 0 0 18px; font-size: 17px; font-weight: 600; }
@@ -61,6 +72,8 @@ nav .brand { display: flex; gap: 10px; align-items: center; color: var(--ink); f
 .terminal h2 { margin: 0; font-size: 17px; font-weight: 600; }
 .terminal p { margin: 6px 0 0; color: var(--soft); font-size: 14px; }
 .terminal pre { overflow-x: auto; max-width: 820px; margin: 16px 0 0; padding: 16px 20px; border: 1px solid var(--rule); border-radius: 14px; background: var(--panel); font: 14px/1.7 ui-monospace, monospace; }
+@media (max-width: 1300px) { #stars { mask-image: radial-gradient(ellipse 600px 42% at 50% 48%, #0002 50%, #000 100%), linear-gradient(#0000, #000 48px calc(100% - 48px), #0000); } }
+@media (max-width: 720px) { #stars { mask-image: radial-gradient(ellipse 110% 44% at 50% 50%, #0002 50%, #000 100%), linear-gradient(#0000, #000 48px calc(100% - 48px), #0000); } }
 @media (max-width: 480px) { nav div a:first-child { display: none; } }
 footer { max-width: 1200px; margin: 48px auto 0; padding: 20px 24px 48px; color: var(--soft); font-size: 13px; }
 footer p { max-width: 72ch; margin: 0; }
@@ -75,6 +88,10 @@ progress { width: 100%; height: 6px; border: 0; border-radius: 99px; overflow: h
 progress::-webkit-progress-bar { background: var(--rule); }
 progress::-webkit-progress-value { background: var(--c0); transition: width .15s; }
 progress::-moz-progress-bar { background: var(--c0); }
+progress:indeterminate { background: linear-gradient(90deg, var(--rule) 30%, var(--c0) 50%, var(--rule) 70%) 0 0 / 300% 100%; animation: search 1.4s linear infinite; }
+progress:indeterminate::-webkit-progress-bar { background: none; }
+progress:indeterminate::-moz-progress-bar { background: none; }
+@keyframes search { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 #bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; max-width: 1200px; min-height: 34px; margin: 0 auto; padding: 0 24px; color: var(--soft); font-size: 14px; }
 #note { margin: 0; }
 #note button { padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
