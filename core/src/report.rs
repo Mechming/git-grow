@@ -19,6 +19,8 @@ struct Page<'a> {
     name: &'a str,
     branch: &'a str,
     web: Option<&'a str>,
+    /// The numbers fit together. Otherwise there is a mistake in git-grow.
+    exact: bool,
 }
 
 pub fn json(data: &Data, name: &str, branch: &str, web: Option<&str>) -> Result<String> {
@@ -55,6 +57,7 @@ pub fn json(data: &Data, name: &str, branch: &str, web: Option<&str>) -> Result<
         name,
         branch,
         web,
+        exact: data.exact,
     };
     // A commit message must not be able to end a script element.
     Ok(serde_json::to_string(&page).map_err(problem)?.replace('<', "\\u003c"))

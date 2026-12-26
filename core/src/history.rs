@@ -51,8 +51,9 @@ impl History<'_, '_> {
     ) -> Result<Option<(Vec<Raw>, usize)>> {
         let (mut reached, mut entry) = (false, None);
         let mut new = Vec::new();
-        self.walk(
+        let worked = self.walk(
             tip,
+            None,
             |id, on_branch| {
                 let id = Id::from(id);
                 let at = known.get(&id).copied();
@@ -64,24 +65,28 @@ impl History<'_, '_> {
             },
             |raw| new.push(raw),
         )?;
-        Ok(entry.filter(|_| reached).map(|entry| (new, entry)))
+        Ok(entry.filter(|_| reached && worked).map(|entry| (new, entry)))
     }
 
-    /// All commits, newest first. Those that are known are done already.
+    /// All commits, newest first. Those that are known are done already. Returns
+    /// false when wrong clocks led to a dead end. Then the caller has to forget
+    /// everything and try again with the `branch`, which takes a bit longer.
     pub fn all(
         &mut self,
         tip: ObjectId,
-        mut known: FxHashMap<Id, Commit>,
+        branch: Option<Branch>,
+        known: &FxHashMap<Id, Commit>,
         mut visit: impl FnMut(Raw),
-    ) -> Result<()> {
+    ) -> Result<bool> {
         self.walk(
             tip,
+            branch,
             |_, _| false,
             |mut raw| {
-                if let Some(old) = known.remove(&raw.commit.id)
+                if let Some(old) = known.get(&raw.commit.id)
                     && (old.step || !raw.commit.merge || !raw.commit.step)
                 {
-                    raw.commit = Commit { step: raw.commit.step, ..old };
+                    raw.commit = Commit { step: raw.commit.step, ..old.clone() };
                     raw.done = true;
                 }
                 visit(raw);
@@ -89,19 +94,33 @@ impl History<'_, '_> {
         )
     }
 
+    /// The steps of the branch, which are the first parents from the tip on.
+    pub fn branch(&mut self, tip: ObjectId) -> Result<Branch> {
+        let mut branch = Branch::default();
+        let mut next = Some(tip);
+        while let Some(id) = next.filter(|id| branch.ids.insert(*id)) {
+            let read = self.read(id)?;
+            next = read.parents.first().copied();
+            branch.waiting.insert(id, read);
+        }
+        Ok(branch)
+    }
+
     /// Visits all commits, newest first. `skip` gets every commit when it is
     /// found and whether it continues the branch. A skipped one is not visited.
+    /// Steps of the branch always come in their order, whatever their clocks say.
     fn walk(
         &mut self,
         tip: ObjectId,
+        mut branch: Option<Branch>,
         mut skip: impl FnMut(&oid, bool) -> bool,
         mut visit: impl FnMut(Raw),
-    ) -> Result<()> {
+    ) -> Result<bool> {
         // Commits are read once, when they are found, and wait for their turn.
         let mut open: FxHashMap<ObjectId, Read> = FxHashMap::default();
         let mut seen = FxHashSet::default();
         let mut heap = BinaryHeap::new();
-        let mut branch = Some(tip);
+        let mut next_step = Some(tip);
         // The tree of a skipped parent is needed as well.
         let mut skipped_trees: FxHashMap<ObjectId, ObjectId> = FxHashMap::default();
         if !skip(&tip, true) {
@@ -110,24 +129,32 @@ impl History<'_, '_> {
             open.insert(tip, first);
             seen.insert(tip);
         }
-        while let Some((_, id)) = heap.pop() {
+        while let Some((time, id)) = heap.pop() {
             let mut read = open.remove(&id).expect("commits on the heap are open");
-            read.commit.step = branch == Some(id);
+            read.commit.step = next_step == Some(id);
             if read.commit.step {
-                branch = read.parents.first().copied();
+                next_step = read.parents.first().copied();
             }
             let mut before = None;
             for (at, &parent) in read.parents.iter().enumerate() {
                 let on_branch = read.commit.step && at == 0;
-                if !seen.contains(&parent) || on_branch {
+                // Steps wait for the step after them.
+                let waits = !on_branch && branch.as_ref().is_some_and(|b| b.ids.contains(&parent));
+                if !waits && (!seen.contains(&parent) || on_branch) {
                     if skip(&parent, on_branch) {
                         if at == 0 && !skipped_trees.contains_key(&parent) {
                             skipped_trees.insert(parent, self.read(parent)?.tree);
                         }
                     } else if seen.insert(parent) {
-                        let next = self.read(parent)?;
-                        heap.push((next.commit.committed, parent));
+                        let waiting = branch.as_mut().and_then(|b| b.waiting.remove(&parent));
+                        let next = waiting.map_or_else(|| self.read(parent), Ok)?;
+                        // Not before this one, even if its clock was ahead.
+                        let limit = if on_branch { time } else { i64::MAX };
+                        heap.push((next.commit.committed.min(limit), parent));
                         open.insert(parent, next);
+                    } else if !open.contains_key(&parent) {
+                        // It had its turn already, without being a step.
+                        return Ok(false);
                     }
                 }
                 if at == 0 {
@@ -141,8 +168,16 @@ impl History<'_, '_> {
             }
             visit(Raw { tree: read.tree, before, commit: read.commit, done: false });
         }
-        Ok(())
+        Ok(true)
     }
+}
+
+/// The steps of a branch.
+#[derive(Default)]
+pub struct Branch {
+    ids: FxHashSet<ObjectId>,
+    /// Those that did not have their turn yet.
+    waiting: FxHashMap<ObjectId, Read>,
 }
 
 /// Seconds since 1970 and the offset of the clock from a line such as

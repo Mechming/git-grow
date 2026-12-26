@@ -235,9 +235,9 @@ pub fn is_generated(file: &[u8]) -> bool {
 /// Changes when these rules change, so that saved results are not reused.
 pub fn fingerprint() -> u64 {
     use std::hash::BuildHasher;
-    // Count up when `find` changes.
-    const FIND: u32 = 3;
-    let rules = (LANGUAGES, INTERPRETERS, FOREIGN_FOLDERS, GENERATED, FIND);
+    // Count up when the engine finds other results than before.
+    const RESULTS: u32 = 4;
+    let rules = (LANGUAGES, INTERPRETERS, FOREIGN_FOLDERS, GENERATED, RESULTS);
     foldhash::quality::FixedState::default().hash_one(rules)
 }
 

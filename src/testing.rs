@@ -58,6 +58,16 @@ impl Example {
         std::fs::write(path, text).unwrap();
     }
 
+    /// Sets the clock to this many hours after the start.
+    pub fn at(&mut self, hour: i64) {
+        self.hours = hour;
+    }
+
+    pub fn commit_at(&mut self, hour: i64, subject: &str) {
+        self.at(hour - 1);
+        self.commit(subject);
+    }
+
     pub fn commit(&mut self, subject: &str) {
         self.hours += 1;
         self.git(&["add", "--all"]);

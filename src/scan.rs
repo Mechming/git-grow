@@ -9,7 +9,7 @@
 use crate::queue::Queue;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use git_grow_core::compare::{Lines, Rules, Task, Uncounted, Worker};
-use git_grow_core::history::History;
+use git_grow_core::history::{Branch, History};
 use git_grow_core::languages;
 use git_grow_core::marks::Marks;
 use git_grow_core::model::{Commit, File, Id, Progress, Raw, Result, Stats, problem};
@@ -74,6 +74,8 @@ enum Answer {
     Counted(Vec<File>),
     /// The walk is over after this many blocks.
     Blocks(usize),
+    /// The walk has to start again.
+    DeadEnd,
     Trees(usize, Vec<(Commit, Vec<Task>)>),
     Files(usize, Vec<Lines>),
 }
@@ -124,12 +126,51 @@ pub fn scan(
         }
     }
 
+    let mut stats = Stats::default();
+    let mut branch = None;
+    while !read(
+        shared,
+        &packs,
+        tip,
+        tree,
+        &rules,
+        (new.take(), &known),
+        branch.take(),
+        &mut stats,
+        report,
+    )? {
+        // Only when clocks were wrong, so the usual case does not have to wait.
+        branch = Some(History(&mut reader).branch(tip)?);
+    }
+    stats.tip = Some(Id::from(&*tip));
+    stats.rules = fingerprint;
+    if !rest.is_empty() {
+        stats.commits.extend_from_slice(&rest);
+        report(Progress::Commits(rest));
+    }
+    Ok(stats)
+}
+
+/// Reads the new commits, or all of them. Returns false when wrong clocks led to
+/// a dead end.
+#[expect(clippy::too_many_arguments)]
+fn read(
+    shared: &ThreadSafeRepository,
+    packs: &Packs,
+    tip: ObjectId,
+    tree: ObjectId,
+    rules: &Rules,
+    (new, known): (Option<Vec<Raw>>, &FxHashMap<Id, Commit>),
+    branch: Option<Branch>,
+    stats: &mut Stats,
+    report: &mut dyn FnMut(Progress),
+) -> Result<bool> {
     let threads = std::thread::available_parallelism().map_or(4, usize::from);
     let queue = Queue::new(threads);
     let (answers, results) = unbounded();
-    let mut stats = Stats { tip: Some(Id::from(&*tip)), rules: fingerprint, ..Stats::default() };
+    *stats = Stats::default();
     std::thread::scope(|scope| {
-        let (queue, rules, packs) = (&queue, &rules, &packs);
+        let queue = &queue;
         for thread in 1..threads {
             let answers = answers.clone();
             scope.spawn(move || {
@@ -145,8 +186,13 @@ pub fn scan(
                 send_files(files, queue);
                 match new {
                     Some(new) => new.into_iter().for_each(|raw| blocks.push(raw)),
-                    None => History(&mut Reader::new(packs, &objects))
-                        .all(tip, known, |raw| blocks.push(raw))?,
+                    None => {
+                        let mut reader = Reader::new(packs, &objects);
+                        let visit = |raw| blocks.push(raw);
+                        if !History(&mut reader).all(tip, branch, known, visit)? {
+                            return Ok(Answer::DeadEnd);
+                        }
+                    }
                 }
                 Ok(Answer::Blocks(blocks.finish()))
             });
@@ -154,15 +200,10 @@ pub fn scan(
             let _ = answers.send(walked);
             work(worker, 0, queue, &answers);
         });
-        let result = gather(&results, queue, threads, &mut stats, report);
+        let result = gather(&results, queue, threads, stats, report);
         queue.close();
         result
-    })?;
-    if !rest.is_empty() {
-        stats.commits.extend_from_slice(&rest);
-        report(Progress::Commits(rest));
-    }
-    Ok(stats)
+    })
 }
 
 /// Puts the answers together, which arrive in any order.
@@ -172,7 +213,7 @@ fn gather(
     threads: usize,
     stats: &mut Stats,
     report: &mut dyn FnMut(Progress),
-) -> Result<()> {
+) -> Result<bool> {
     let (mut files, mut uncounted) = (Vec::new(), FILE_JOBS);
     let mut blocks = FxHashMap::default();
     let (mut next_block, mut last_block) = (0, None);
@@ -193,6 +234,7 @@ fn gather(
                 }
             }
             Answer::Blocks(count) => last_block = Some(count),
+            Answer::DeadEnd => return Ok(false),
             Answer::Trees(at, block) => {
                 blocks.insert(at, block);
             }
@@ -221,7 +263,7 @@ fn gather(
             report(Progress::Commits(commits));
         }
         if uncounted == 0 && last_block == Some(next_block) && windows.is_empty() {
-            return Ok(());
+            return Ok(true);
         }
     }
 }
@@ -321,6 +363,7 @@ mod tests {
 
     /// The size of the two largest languages at every step.
     fn growth(data: &Data) -> Vec<[i64; 2]> {
+        assert!(data.exact);
         data.steps.iter().map(|step| [step.sizes[0], step.sizes[1]]).collect()
     }
 
@@ -372,6 +415,39 @@ mod tests {
         let expected = [("main.go", "Go", 5), ("vendor/ours.go", "Go", 3)];
         assert_eq!(files(&data), expected.map(|f| (f.0.to_owned(), f.1, f.2)));
         assert_eq!(commits(&data), [(0, 0, "Mark files"), (8, 0, "Start")]);
+    }
+
+    /// The clock of one computer was behind, so its commit looks older than the
+    /// one before it, which another branch reaches first.
+    #[test]
+    fn wrong_clocks_do_not_hide_steps() {
+        let mut example = Example::new();
+        for (hour, count) in [(1, 10), (50, 20)] {
+            example.write("a.rs", &lines(count));
+            example.commit_at(hour, "On time");
+        }
+        example.git(&["switch", "--quiet", "--create", "side"]);
+        example.write("b.rs", &lines(5));
+        example.commit_at(60, "Side");
+        example.git(&["switch", "--quiet", "main"]);
+        example.write("a.rs", &lines(30));
+        example.commit_at(2, "Clock behind");
+        example.at(70);
+        example.git(&["merge", "--quiet", "--no-ff", "--message", "Merge", "side"]);
+        let check = |data: &Data| {
+            assert!(data.exact);
+            assert_eq!(growth(data), [[10, 0], [20, 0], [30, 0], [35, 0]]);
+            assert_eq!(data.work().count(), 4);
+        };
+        check(&example.read(&[]));
+        // Also when it continues from an earlier state.
+        example.write("a.rs", &lines(31));
+        example.commit_at(3, "Behind again");
+        let data = example.read(&[]);
+        assert!(data.exact);
+        assert_eq!(data.steps.len(), 5);
+        example.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+        check(&example.read(&[]));
     }
 
     #[test]

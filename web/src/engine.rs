@@ -52,8 +52,13 @@ pub fn read(
     data.add(Progress::Files(files));
     report(&mut data, 0, 0);
 
-    let mut commits = Vec::new();
-    History(&mut reader()).all(tip, FxHashMap::default(), |raw| commits.push(raw))?;
+    let (mut commits, known) = (Vec::new(), FxHashMap::default());
+    let (mut reader, mut branch) = (reader(), None);
+    while !History(&mut reader).all(tip, branch.take(), &known, |raw| commits.push(raw))? {
+        // Only when clocks were wrong.
+        commits.clear();
+        branch = Some(History(&mut reader).branch(tip)?);
+    }
     let all = commits.len();
     let mut commits = commits.into_iter();
     for at in 0.. {
