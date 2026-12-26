@@ -158,7 +158,8 @@ mod tests {
 
     #[test]
     fn other_places_show_the_same_picture() {
-        let guide = include_str!("../README.md");
+        // Git for Windows writes other ends of lines.
+        let guide = include_str!("../README.md").replace("\r\n", "\n");
         assert!(guide.contains(&picture("YOUR-NAME")));
     }
 }
