@@ -1,61 +1,83 @@
 <div align="center">
 
-# git-grow
+<h1><img src="site/icon.svg" alt="" width="44" align="absmiddle">&nbsp; git-grow</h1>
 
-**Watch the code of any Git repository grow, in the browser, in the terminal and in your README.**
+**Watch the code of any Git repository grow.**<br>
+Lines of code over time and every single commit, in the browser, in the terminal and in your README.
 
 [![Tests](https://github.com/Mechming/git-grow/actions/workflows/test.yml/badge.svg)](https://github.com/Mechming/git-grow/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/Mechming/git-grow?color=338ced)](https://github.com/Mechming/git-grow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-338ced)](LICENSE)
 
-**[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#in-the-terminal) · [Add it to your repository](#on-your-own-repository)
+**[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [What counts](#what-counts) · [Privacy](#privacy)
 
-<a href="https://mechming.github.io/git-grow/django/django/"><img src="docs/website.gif" alt="The history of Django plays: lines of code by language and every commit as a dot" width="800"></a>
+<a href="https://mechming.github.io/git-grow/django/django/"><img src="docs/website.gif" alt="The history of Django plays: lines of code by language and every commit as a dot" width="520"></a>
 
 </div>
 
-## Try it now
+## Start here
 
-On any repository on GitHub, replace `github.com` in the address with `mechming.github.io/git-grow`:
+| You want to see | Do this |
+|---|---|
+| **A public repository** | Open **[mechming.github.io/git-grow](https://mechming.github.io/git-grow/)** and enter its address |
+| **A project on your computer** | [Install git-grow](#install) and run `git grow` in its folder |
+| **Your repository on GitHub, always current** | Fill in **[this form](https://mechming.github.io/git-grow/#setup)**, which adds one small file |
 
-> <s>github.com</s>/BurntSushi/ripgrep<br>
-> **[mechming.github.io/git-grow](https://mechming.github.io/git-grow/BurntSushi/ripgrep)**/BurntSushi/ripgrep
+> [!TIP]
+> On GitHub, replace `github.com` in the address of any repository with `mechming.github.io/git-grow`. [This is ripgrep](https://mechming.github.io/git-grow/BurntSushi/ripgrep).
 
-You see lines of code over time by language, every single commit, when people work and where the code is now. There is no account and no server that counts: the Rust engine runs in your browser as WebAssembly. For your private projects, drop the folder on the page. It stays on your computer.
+## Install
+
+On Linux and macOS:
+
+```sh
+curl -fsSL https://mechming.github.io/git-grow/install.sh | sh
+```
+
+Then run this in any repository:
+
+```sh
+git grow
+```
+
+[The script](site/install.sh) only puts the file `git-grow` into `~/.local/bin`. Run it again to update, delete the file to uninstall.
+
+| Other ways | |
+|---|---|
+| **Windows** | Unpack [this download](https://github.com/Mechming/git-grow/releases/latest/download/git-grow-Windows-X64.tar.gz) and put `git-grow.exe` into a folder in your `PATH` |
+| **Rust** | `cargo install --git https://github.com/Mechming/git-grow` |
+| **Nix** | `nix run github:Mechming/git-grow` |
+| **By hand** | All files are in the [latest release](https://github.com/Mechming/git-grow/releases/latest) |
 
 ## In the terminal
 
-<img src="docs/terminal.gif" alt="git-grow in the terminal reads Django and shows its growth, rhythm, commits and files" width="800">
+<div align="center">
+<img src="docs/terminal.gif" alt="git-grow in the terminal reads Django and shows its growth, rhythm, commits and files" width="700">
+</div>
 
 ```sh
-curl -fsSL https://mechming.github.io/git-grow/install.sh | sh   # Linux and macOS
-git grow                                                         # in any repository
+git grow                         # this repository
+git grow ~/some/project          # another one
+git grow --html                  # open it as a web page that works offline
+git grow --svg pictures          # save the charts as pictures
+git grow --exclude 'assets/*'    # leave out files
+git grow -h                      # all options
 ```
 
-<details>
-<summary>Other ways to install</summary>
+### Options
 
-| | |
+| Option | |
 |---|---|
-| Windows, or by hand | Download it from the [releases](https://github.com/Mechming/git-grow/releases/latest) and put it into a folder in your `PATH` |
-| Rust | `cargo install --git https://github.com/Mechming/git-grow` |
-| Nix | `nix run github:Mechming/git-grow` |
+| `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
+| `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
+| `--html[=FILE]` | Write a web page that works offline, and open it |
+| `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg` and a small `card.svg` |
+| `--json` | Print everything as JSON |
+| `-p`, `--plain` | Print a summary, which also happens without a terminal |
+| `--no-open` | Do not open a browser |
+| `--no-fetch` | Do not fetch the branch first |
 
-</details>
-
-### It is fast
-
-Django has 34,619 commits. On a small computer with two cores:
-
-| | First time | Later |
-|---|---|---|
-| **git-grow** | **1.0 s** | **0.015 s** |
-| `git log --numstat` | 18.8 s | 18.8 s |
-
-(The recording above slows it down.) It reads the pack files of Git directly, on all cores. One thread follows each file from new to old, because Git stores old versions as small changes to newer ones, so every version is unpacked only once. Finished commits are remembered. The numbers are the same as those of `git log --minimal --numstat`, compared for 35,000 commits.
-
-<details>
-<summary>Keys and options</summary>
+### Keys
 
 | Key | |
 |---|---|
@@ -67,25 +89,35 @@ Django has 34,619 commits. On a small computer with two cores:
 | <kbd>h</kbd> | Open everything as a web page |
 | <kbd>?</kbd>, <kbd>q</kbd> | Help, quit |
 
-| Option | |
-|---|---|
-| `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
-| `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
-| `--html[=FILE]` | Write a web page that works offline, and open it |
-| `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg` and a small `card.svg` |
-| `--json` | Print everything as JSON |
-| `-p`, `--plain` | Print a summary, which also happens without a terminal |
-| `--no-open`, `--no-fetch` | Do not open a browser, do not fetch the branch first |
+### Speed
 
-</details>
+Django has 34,619 commits. On a small computer with two cores:
 
-## On your own repository
+| | First time | Later |
+|---|---|---|
+| **git-grow** | **1.0 s** | **0.015 s** |
+| `git log --numstat` | 18.8 s | 18.8 s |
 
-GitHub can keep the statistics of your repository up to date. **[This form](https://mechming.github.io/git-grow/#setup) adds the one file that it takes.** You can also copy it from here to `.github/workflows/git-grow.yml`.
+It reads the pack files of Git directly, on all cores, and remembers finished commits. The numbers are the same as those of `git log --minimal --numstat`, compared for 35,000 commits.
 
-### For everyone, on GitHub Pages
+## Add it to your repository
 
-Choose **GitHub Actions** as the source in **Settings > Pages** first. The interactive page is then at `https://OWNER.github.io/REPOSITORY/`.
+GitHub can keep the statistics of your repository current. **[This form](https://mechming.github.io/git-grow/#setup) adds the one file that it takes.** There are two kinds:
+
+| | For everyone | Only for people with access |
+|---|---|---|
+| **Where** | Its own page on GitHub Pages | The branch `git-grow` with charts and a link to the interactive page |
+| **Private repositories** | No, the page is public | Yes, nothing leaves GitHub |
+| **Updates** | With every push | Once a day |
+| **Before you start** | Choose **GitHub Actions** as the source in **Settings > Pages**. This replaces the page that is there now | Nothing |
+| **Looks like this** | [Django](https://mechming.github.io/git-grow/django/django/) | [This repository](https://github.com/Mechming/git-grow/tree/git-grow) |
+
+The page for everyone is then at `https://OWNER.github.io/REPOSITORY/`.
+
+You can also add the file yourself, as `.github/workflows/git-grow.yml`:
+
+<details>
+<summary><b>The file for everyone</b></summary>
 
 ```yaml
 name: git-grow
@@ -105,11 +137,10 @@ jobs:
     uses: Mechming/git-grow/.github/workflows/publish-pages.yml@v1
 ```
 
-This replaces what is on the Pages of the repository. The action [below](#in-your-own-workflow) adds the statistics to a site that you already have.
+</details>
 
-### Only for people with access, also in private repositories
-
-This makes a branch `git-grow` with the charts and a link to the interactive page, which GitHub opens in the browser. Nothing leaves GitHub. It [looks like this](https://github.com/Mechming/git-grow/tree/git-grow).
+<details>
+<summary><b>The file for people with access</b></summary>
 
 ```yaml
 name: git-grow
@@ -130,19 +161,12 @@ jobs:
     uses: Mechming/git-grow/.github/workflows/publish-private.yml@v1
 ```
 
-It runs once a day, because private repositories have a limited time for workflows.
+</details>
 
-### In your README
+<details>
+<summary><b>A step in a workflow that you already have</b></summary>
 
-With the second workflow this shows a card that is always current:
-
-```html
-<a href="../../tree/git-grow"><img src="../../raw/git-grow/card.svg" alt="Lines of code over time" width="600"></a>
-```
-
-<a href="../../tree/git-grow"><img src="../../raw/git-grow/card.svg" alt="Lines of code of git-grow over time" width="600"></a>
-
-### In your own workflow
+This also adds the statistics to a website that you already publish.
 
 ```yaml
 - uses: actions/checkout@v7
@@ -156,22 +180,38 @@ With the second workflow this shows a card that is always current:
       assets/*
 ```
 
+</details>
+
+### A card for your README
+
+<a href="../../tree/git-grow"><img src="../../raw/git-grow/card.svg" alt="Lines of code of git-grow over time" width="420"></a>
+
+With the branch `git-grow`, this shows a card that is always current:
+
+```html
+<a href="../../tree/git-grow"><img src="../../raw/git-grow/card.svg" alt="Lines of code over time" width="600"></a>
+```
+
+With a page for everyone, the picture is `https://OWNER.github.io/REPOSITORY/card.svg`.
+
 ## What counts
 
-All lines of code files count, including comments and blank lines. Documentation, data and configuration such as Markdown, JSON or YAML do not. [languages.rs](core/src/languages.rs) lists the more than 50 languages. The first line tells the language of scripts without an ending.
+- **Counted:** all lines of code files, including comments and blank lines, in [more than 50 languages](core/src/languages.rs).
+- **Not counted:** documentation, data and configuration such as Markdown, JSON or YAML, folders such as `vendor` or `node_modules`, minified files and some generated ones.
+- **Moved files** add nothing, only the lines that changed on the way count. Merges are no commits of their own.
 
-Folders such as `vendor` or `node_modules`, minified files and some generated ones are left out. Mark others in `.gitattributes`, which GitHub reads as well. The marks of the newest commit count for the whole history.
+Leave out more in `.gitattributes`, which GitHub reads as well. The marks of the newest commit count for the whole history.
 
 ```gitattributes
 src/schema.rs linguist-generated
 libs/** linguist-vendored
 ```
 
-A moved file adds nothing, only the lines that changed on the way count. Merges are no commits of their own.
-
 ## Privacy
 
-Folders from your computer never leave it. Browsers may not download from GitHub, GitLab or Codeberg directly, so public repositories come through the [free proxy of isomorphic-git](https://github.com/isomorphic-git/cors-proxy), which sees which one you open. There files above 1 MB are left out, and of very large repositories only the newest part is read. The program for the terminal only talks to your own remote.
+- **In the terminal,** git-grow only talks to your own remote.
+- **Folders that you drop on the website** never leave your computer.
+- **Public repositories on the website** come through the [free proxy of isomorphic-git](https://github.com/isomorphic-git/cors-proxy), which sees which one you open, because browsers may not download from GitHub, GitLab or Codeberg directly. There files above 1 MB are left out, and of very large repositories only the newest part is read.
 
 ## Contributing
 
