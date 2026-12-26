@@ -1,6 +1,6 @@
 <div align="center">
 
-# git-grow
+<h1><img src="site/icon.svg" alt="" width="44" align="absmiddle">&nbsp; git-grow</h1>
 
 **Watch the code of any Git repository grow.**<br>
 Lines of code over time and every single commit, in the browser, in the terminal and in your README.
