@@ -34,6 +34,11 @@ function parse(text) {
   path = path.map(part => part.replace(/\.git$/, ""));
   return path.length >= 2 && path.every(part => /^[\w.-]+$/.test(part) && !/^\.+$/.test(part)) ? { host, path: path.join("/") } : null;
 }
+/** The name of a person on GitHub, or null. */
+function person(text) {
+  const name = text.trim().replace(/^https?:\/\//, "").replace(/^(www\.)?github\.com\//, "").replace(/[/?#].*$/, "").replace(/^@/, "");
+  return /^[a-z\d](-?[a-z\d]){0,38}$/i.test(name) ? name : null;
+}
 const short = ({ host, path }) => (host === "github.com" ? "" : `${host}/`) + path;
 /** The address of a repository on this website. */
 const address = place => new URL(short(place), document.baseURI).href;
@@ -339,6 +344,25 @@ jobs:
   statistics:
     uses: Mechming/git-grow/.github/workflows/publish-private.yml@v1
 `,
+  garden: branch => `name: git-grow
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  push:
+    branches: [${branch}]
+    paths: [.github/workflows/git-grow.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  garden:
+    uses: Mechming/git-grow/.github/workflows/publish-garden.yml@v1
+    secrets:
+      token: \${{ secrets.GARDEN_TOKEN }}
+`,
 };
 
 /** What shows the pictures of the workflow in a README. */
@@ -357,37 +381,102 @@ const pictures = ([link, folder]) => `<!-- A banner that plays the history -->
 <a href="${link}"><img src="${folder}badge.svg" alt="Lines of code"></a>
 `;
 
+/** The workflow of a person writes the pictures into their profile. */
+const gardenFiles = login => `https://raw.githubusercontent.com/${login}/${login}/garden/`;
+const gardenPicture = login => `<a href="https://github.com/Mechming/git-grow">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="${gardenFiles(login)}garden-dark.svg">
+    <img src="${gardenFiles(login)}garden-light.svg" alt="All of my work as a garden" width="840">
+  </picture>
+</a>
+`;
+/** Only reading. Without a time it would end after 30 days, and a year is the most. */
+const TOKEN = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: "git-grow", description: "Shows my work as a garden", expires_in: 366, contents: "read" })}`;
+
 const setup = $("setup");
 function setupPlace() {
+  if (setup.kind.value === "garden") {
+    const login = person(setup.repository.value);
+    return login && `${login}/${login}`;
+  }
   const place = parse(setup.repository.value);
   return place?.host === "github.com" ? place.path : null;
 }
+const node = (name, properties, ...children) => {
+  const node = Object.assign(document.createElement(name), properties);
+  node.append(...children);
+  return node;
+};
+const bold = text => node("b", {}, text);
+const code = text => node("code", {}, text);
+
+/** What to do, each with the button for it. */
+function setupSteps(kind, place, branch) {
+  // Without a repository every button asks for it.
+  const go = (text, address) => address.startsWith("/") && !place
+    ? node("button", { type: "submit" }, text)
+    : node("a", { href: address.startsWith("/") ? `https://github.com${address}` : address, target: "_blank", rel: "noreferrer" }, text);
+  const add = node("button", { type: "submit" }, "Add the file");
+  if (kind === "pages") {
+    return [
+      [["Choose ", bold("GitHub Actions"), " as the source in the settings of the repository."], go("Open the settings", `/${place}/settings/pages`)],
+      [["Add this file and commit it. After about a minute the page is online, and every push updates it."], add]];
+  }
+  if (kind === "private") {
+    return [
+      [["Add this file and commit it. Every push updates the charts."], add],
+      [["After about a minute there is a branch ", bold("git-grow"), " with the charts and a link to the interactive page."], go("Open the branch", `/${place}/tree/git-grow`)]];
+  }
+  const login = place?.split("/")[0] ?? "YOUR-NAME", way = setup.private.value;
+  const copy = node("button", { type: "button" }, "Copy the picture");
+  copy.addEventListener("click", async () => {
+    if (!place) return setup.requestSubmit();
+    try { await navigator.clipboard.writeText(gardenPicture(login)); copy.textContent = "Copied"; } catch { copy.textContent = "That did not work"; }
+    setTimeout(() => { copy.textContent = "Copy the picture"; }, 1800);
+  });
+  const create = [["Create the public repository ", bold(`${login}/${login}`), " with a README. GitHub shows it on your profile. Skip this if you have it."],
+    go("Create it", `/new?${new URLSearchParams({ name: login, visibility: "public" })}`)];
+  const file = [["Add this file and commit it. The garden then grows every night, for the first time right away."], add];
+  const show = [[way === "computer" ? "Paste" : "Wait a few minutes until the garden is there, then paste", " the picture into your README."],
+    copy, go("Edit the README", `/${place}/edit/${branch}/README.md`)];
+  return {
+    number: () => [create,
+      [["On your profile, open ", bold("Contribution settings"), " above the calendar and turn on ", bold("Private contributions"), ". GitHub then shows how many there are, but not where."], go("Open your profile", `/${login}`)],
+      file, show],
+    lines: () => [create,
+      [["Make a token that can only read. Choose ", bold("All repositories"), " there. It works for a year."], go("Make a token", TOKEN)],
+      [["Save it as a secret with the name ", bold("GARDEN_TOKEN"), "."], go("Save it", `/${place}/settings/secrets/actions/new`)],
+      file, show],
+    computer: () => [create,
+      [["Install git-grow and the ", node("a", { href: "https://cli.github.com", target: "_blank", rel: "noreferrer" }, "GitHub CLI"), ", and sign in with ", code("gh auth login"), "."],
+        go("Install git-grow", "https://github.com/Mechming/git-grow#install")],
+      [["Run ", code("git grow --garden --publish"), ". Do it again whenever you want to update the garden."]],
+      show],
+  }[way]();
+}
 function showSetup() {
-  const branch = setup.branch.value.trim() || "main", place = setupPlace(), pages = setup.kind.value === "pages";
-  $("setup-file").textContent = WORKFLOWS[setup.kind.value](branch);
-  $("setup-readme").textContent = pictures(PICTURES[setup.kind.value](place ?? "OWNER/REPOSITORY"));
-  const link = (text, path) => place
-    ? Object.assign(document.createElement("a"), { textContent: text, href: `https://github.com/${place}${path}`, target: "_blank", rel: "noreferrer" })
-    : text;
-  const steps = pages
-    ? [["Open the ", link("Pages settings", "/settings/pages"), " of the repository and choose GitHub Actions as the source."],
-      ["Add the file with the button above and commit it."],
-      ["After about a minute the page is online."]]
-    : [["Add the file with the button above and commit it."],
-      ["After about a minute there is a branch ", link("git-grow", "/tree/git-grow"), " with the charts and a link to the interactive page."]];
-  $("setup-steps").replaceChildren(...steps.map(parts => {
-    const item = document.createElement("li");
-    item.append(...parts);
-    return item;
-  }));
+  const branch = setup.branch.value.trim() || "main", place = setupPlace(), kind = setup.kind.value;
+  const profile = kind === "garden", computer = profile && setup.private.value === "computer";
+  $("setup-name").textContent = profile ? "Your name on GitHub" : "Repository";
+  setup.repository.placeholder = profile ? "octocat" : "owner/repository";
+  $("setup-question").hidden = $("setup-private").hidden = !profile;
+  $("setup-branch").hidden = $("setup-workflow").hidden = computer;
+  $("setup-file").textContent = WORKFLOWS[kind](branch);
+  $("setup-readme").textContent = profile ? gardenPicture(place?.split("/")[0] ?? "YOUR-NAME") : pictures(PICTURES[kind](place ?? "OWNER/REPOSITORY"));
+  $("setup-steps").replaceChildren(...setupSteps(kind, place, branch).map(([words, ...actions]) =>
+    node("li", {}, node("p", {}, ...words), node("div", {}, ...actions))));
 }
 setup.addEventListener("input", () => { $("setup-problem").textContent = ""; showSetup(); });
 setup.addEventListener("submit", event => {
   event.preventDefault();
   const place = setupPlace(), branch = setup.branch.value.trim() || "main";
-  if (!place) $("setup-problem").textContent = "Enter your repository on GitHub, such as octocat/hello-world.";
-  else if (!/^[\w./-]+$/.test(branch)) $("setup-problem").textContent = "This is not the name of a branch.";
-  else {
+  const problem = !place && setup.kind.value === "garden" ? "Enter your name on GitHub, such as octocat."
+    : !place ? "Enter your repository on GitHub, such as octocat/hello-world."
+    : !/^[\w./-]+$/.test(branch) ? "This is not the name of a branch." : "";
+  $("setup-problem").textContent = problem;
+  if (problem) (place ? setup.branch : setup.repository).focus();
+  // On a computer there is no file.
+  else if (setup.kind.value !== "garden" || setup.private.value !== "computer") {
     const file = new URLSearchParams({ filename: ".github/workflows/git-grow.yml", value: WORKFLOWS[setup.kind.value](branch) });
     open(`https://github.com/${place}/new/${branch}?${file}`, "_blank", "noreferrer");
   }
@@ -422,8 +511,12 @@ function route() {
   const base = new URL(document.baseURI).pathname;
   // Older links have the repository after a #.
   const text = decodeURIComponent(location.hash.slice(1));
-  if (text === "setup") {
+  if (text === "setup" || text === "setup-garden") {
     home();
+    if (text !== "setup") {
+      setup.kind.value = "garden";
+      showSetup();
+    }
     return void showForm();
   }
   const path = text || decodeURIComponent(location.pathname).slice(base.length).replace(/^index\.html$/, "");

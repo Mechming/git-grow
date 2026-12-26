@@ -70,6 +70,10 @@ impl Packs {
         Ok(())
     }
 
+    pub fn has(&self, id: &oid) -> bool {
+        self.find(id).is_some()
+    }
+
     fn find(&self, id: &oid) -> Option<Place> {
         let mut packs = self.packs.iter().enumerate();
         packs.find_map(|(pack, (index, _))| {

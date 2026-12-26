@@ -1,6 +1,9 @@
 //! Shows how the code of a Git repository grew.
 
+mod github;
 mod page;
+mod profile;
+mod publish;
 mod queue;
 mod scan;
 mod source;
@@ -10,6 +13,7 @@ mod ui;
 
 use clap::Parser;
 use git_grow_core::data::{Data, full, plural};
+use git_grow_core::garden::{self, Garden};
 use git_grow_core::{data, model};
 use model::Result;
 use source::{News, Source};
@@ -26,7 +30,8 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 ///
 /// Counts all lines of code files including comments and blank lines, but no
 /// documentation, data, vendored or generated files. Apart from fetching the
-/// main branch from your own remote, nothing leaves the computer.
+/// main branch from your own remote, nothing leaves the computer. Only --garden
+/// asks GitHub.
 #[derive(Parser)]
 #[command(version)]
 struct Options {
@@ -39,10 +44,18 @@ struct Options {
     /// Leave out files, such as 'assets/*'. Can be repeated
     #[arg(short = 'x', long, value_name = "GLOB")]
     exclude: Vec<String>,
+    /// Show all commits of a person on GitHub as a garden, without a name your own.
+    /// Needs the program gh
+    #[arg(long, value_name = "USER", conflicts_with_all = ["repo", "branch", "no_fetch"])]
+    garden: Option<Option<String>>,
+    /// Put the garden into the branch garden of your profile on GitHub
+    #[arg(long, requires = "garden")]
+    publish: bool,
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
-    /// Write light.svg, dark.svg, card.svg, banner.svg and badge.svg into a folder
+    /// Write light.svg, dark.svg, card.svg, banner.svg and badge.svg into a folder,
+    /// for a garden garden-light.svg and garden-dark.svg
     #[arg(long, value_name = "FOLDER")]
     svg: Option<PathBuf>,
     /// Print the statistics as JSON
@@ -70,6 +83,9 @@ fn main() -> ExitCode {
 }
 
 fn run(options: Options) -> Result<()> {
+    if let Some(login) = &options.garden {
+        return show_garden(login.as_deref(), &options);
+    }
     let source = Source::open(&options.repo, options.branch.as_deref(), options.exclude)?;
     // Without these the interface would open for a moment and close again.
     source.tip()?;
@@ -98,6 +114,70 @@ fn run(options: Options) -> Result<()> {
         print(&summary(&data, &source));
     }
     Ok(())
+}
+
+fn show_garden(login: Option<&str>, options: &Options) -> Result<()> {
+    let owner = github::Owner::read(login)?;
+    let place = options.publish.then(|| publish::Place::find(&owner)).transpose()?;
+    let hidden = owner.hidden()?;
+    let work = profile::read(&owner, &options.exclude)?;
+    if work.missing > 0 {
+        let missing = plural(work.missing as i64, "repository").replace("ys", "ies");
+        eprintln!("{missing} could not be read.");
+    }
+    // Whoever can read private repositories needs no number of what is in them.
+    let hidden = if work.private == 0 { hidden } else { Vec::new() };
+    let private = work.private * 2 > work.commits.len();
+    let now = chrono::Utc::now().timestamp();
+    let garden = garden::plant(&owner.login, &work.commits, &hidden, private, now)
+        .ok_or_else(|| format!("{} has no commits that git-grow can see.", owner.login))?;
+    if let Some(folder) = &options.svg {
+        page::write_garden_pictures(&garden, folder)?;
+    }
+    if options.json {
+        print(&page::garden_json(&garden)?);
+    } else if options.plain || (options.svg.is_some() || options.publish) && options.html.is_none()
+    {
+        print(&garden_summary(&garden));
+    }
+    if let Some(place) = &place {
+        // Not into the JSON.
+        let next = place.publish(&garden)?;
+        if options.json {
+            eprintln!("{next}")
+        } else {
+            print(&format!("\n{next}"))
+        }
+        if !owner.signed_in && garden.hidden == 0 {
+            eprintln!(
+                "\nThere are no private contributions. If you have some, open \
+                 https://github.com/{} and turn on Contribution settings > Private contributions.",
+                owner.login
+            );
+        }
+    }
+    // A picture of a person is for looking at, so the page is what usually happens.
+    if options.html.is_some()
+        || !(options.json || options.plain || options.publish || options.svg.is_some())
+    {
+        let path = page::write_garden(&garden, options.html.clone().flatten().as_deref())?;
+        print(&path.to_string_lossy());
+        if !options.no_open {
+            source::open_in_browser(&path.to_string_lossy());
+        }
+    }
+    Ok(())
+}
+
+fn garden_summary(garden: &Garden) -> String {
+    let [what, more] = garden::lines(garden);
+    let (added, removed) = (full(garden.added), full(garden.removed));
+    format!(
+        "{}\n{} {what}\n{more}\n+{added} −{removed}\n{}",
+        garden.name,
+        full(garden::total(garden)),
+        garden.languages.join(", ")
+    )
 }
 
 /// Seconds that the clock of this computer is ahead of UTC at a time.

@@ -1,0 +1,36 @@
+# For the profile of a person: shows all of their work as a garden. The README
+# explains how to use it.
+name: Publish a garden
+
+on:
+  workflow_call:
+    inputs:
+      exclude:
+        description: Files to leave out, one pattern on each line
+        type: string
+        default: ""
+    secrets:
+      token:
+        description: Token that may read private repositories. Without it only the number of private contributions counts
+        required: false
+
+concurrency:
+  group: git-grow-garden
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      # Everybody can read this log, so the program never says names of
+      # repositories. It also saves nothing for the next run, because others could
+      # read that as well.
+      - uses: Mechming/git-grow@v1
+        with:
+          garden: ${{ github.repository_owner }}
+          token: ${{ secrets.token }}
+          publish: true
+          exclude: ${{ inputs.exclude }}
