@@ -94,7 +94,7 @@ function stars({ name, web, languages, commits }) {
 }
 
 await mkdir(folder, { recursive: true });
-const files = ["dashboard.css", "site.css", "dashboard.js", "engine.js", "site.js", "stars.js", "worker.js", "icon.svg", "preview.png", "install.sh"];
+const files = ["dashboard.css", "site.css", "dashboard.js", "garden.css", "garden.js", "engine.js", "site.js", "stars.js", "worker.js", "icon.svg", "preview.png", "install.sh"];
 await Promise.all([buildEngine(), ...files.map(file => copyFile(here(file), join(folder, file)))]);
 
 // Other READMEs show this picture, so its address must not change.

@@ -22,7 +22,7 @@ use std::hash::BuildHasher;
 use std::path::Path;
 
 /// Lets the library of Git find what is not in a pack file.
-struct Objects(Repository);
+pub struct Objects(pub Repository);
 
 impl Loose for Objects {
     fn read(&self, id: &oid) -> Result<Option<Vec<u8>>> {
@@ -33,7 +33,7 @@ impl Loose for Objects {
     }
 }
 
-fn open_packs(repo: &Repository) -> Result<Packs> {
+pub fn open_packs(repo: &Repository) -> Result<Packs> {
     let mut packs = Packs::new(repo.object_hash());
     let ends = repo.shallow_commits().map_err(problem)?;
     packs.ends = ends.iter().flat_map(|commits| commits.iter().copied()).collect();

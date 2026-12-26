@@ -6,7 +6,7 @@ if [[ -z "$HTML$SVG" ]]; then
   echo "::error::Set html or svg, so that there is something to write."
   exit 1
 fi
-if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+if [[ -z "$GARDEN" && $(git rev-parse --is-shallow-repository) == true ]]; then
   echo "::error::Use actions/checkout with fetch-depth: 0. Otherwise the history is missing."
   exit 1
 fi
@@ -28,11 +28,19 @@ else
   program="$folder/bin/git-grow"
 fi
 
-options=(--no-fetch --no-open --plain)
+options=()
 [[ -n "$SVG" ]] && options+=(--svg "$SVG")
 while IFS= read -r pattern; do
   [[ -n "$pattern" ]] && options+=(--exclude "$pattern")
 done <<< "$EXCLUDE"
+if [[ -n "$GARDEN" ]]; then
+  # Reads many repositories, so once has to be enough. With = a name can never be
+  # another option.
+  [[ -n "$HTML" ]] && options+=("--html=$HTML")
+  "$program" "--garden=$GARDEN" --no-open --plain "${options[@]}"
+  exit
+fi
+options+=(--no-fetch --no-open --plain)
 "$program" . "${options[@]}"
 if [[ -n "$HTML" ]]; then
   "$program" . "${options[@]}" --html="$HTML"

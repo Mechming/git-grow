@@ -24,11 +24,19 @@ struct Mark {
 type Value = Option<bool>;
 
 impl Marks {
-    /// Reads the .gitattributes of a commit. Such a file in a deep folder is
-    /// rare, so the search ends at this depth.
     pub fn read(reader: &mut Reader, tree: ObjectId) -> Result<Self> {
-        const DEPTH: usize = 3;
         let mut marks = Self::default();
+        for (folder, id) in Self::find(reader, tree)? {
+            marks.add(&folder, &reader.read(&id)?);
+        }
+        Ok(marks)
+    }
+
+    /// The .gitattributes of a commit with their folders. Such a file in a deep
+    /// folder is rare, so the search ends at this depth.
+    pub fn find(reader: &mut Reader, tree: ObjectId) -> Result<Vec<(Vec<u8>, ObjectId)>> {
+        const DEPTH: usize = 3;
+        let mut files = Vec::new();
         let mut level = vec![(tree, Vec::new())];
         for depth in 0..=DEPTH {
             for (id, folder) in std::mem::take(&mut level) {
@@ -37,12 +45,12 @@ impl Marks {
                     if entry.is_folder() && depth < DEPTH {
                         level.push((entry.id.to_owned(), [&folder, entry.name, b"/"].concat()));
                     } else if entry.name == b".gitattributes" {
-                        marks.add(&folder, &reader.read(entry.id)?);
+                        files.push((folder.clone(), entry.id.to_owned()));
                     }
                 }
             }
         }
-        Ok(marks)
+        Ok(files)
     }
 
     fn add(&mut self, folder: &[u8], text: &[u8]) {

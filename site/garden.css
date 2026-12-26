@@ -1,0 +1,27 @@
+.garden { --stem: light-dark(#7fb58f, #2f6b46); }
+.garden .bed { position: relative; margin-top: 8px; }
+/* The canvas is a little larger than the garden, see EDGE in garden.js. */
+.garden canvas { display: block; width: calc(100% * 874 / 840); margin: calc(-100% * 17 / 840) 0 0 calc(-100% * 17 / 840); border-radius: 12px; outline-offset: 4px; touch-action: pan-y; }
+.garden canvas.over { cursor: pointer; }
+.garden .about { position: absolute; z-index: 1; top: 0; left: 0; pointer-events: none; }
+.garden .about a { pointer-events: auto; text-decoration: none; }
+.garden .about h1 { font-size: 20px; letter-spacing: -.01em; }
+.garden .about b { display: block; font-size: clamp(36px, 5.4vw, 64px); font-weight: 680; letter-spacing: -.04em; line-height: 1.12; font-variant-numeric: tabular-nums; }
+.garden .legend { margin-top: 10px; }
+.garden .legend i { border-radius: 50%; }
+.garden .below { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.garden .tip { width: 232px; padding: 12px 14px; }
+.garden .tip b.when { display: block; margin-bottom: 4px; font-size: 14px; }
+.garden .tip .bar { display: flex; gap: 2px; height: 8px; margin: 10px 0 8px; }
+.garden .tip .bar i { flex: var(--n) 0 0; min-width: 2px; height: 8px; border-radius: 3px; animation: widen .35s cubic-bezier(.2, .8, .2, 1) backwards; transform-origin: 0 50%; }
+.garden .tip .language i { width: 8px; height: 8px; border-radius: 50%; }
+@keyframes widen { from { transform: scaleX(0); } }
+.garden .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* On a phone the garden keeps a size that fingers can hit, and moves sideways. */
+@media (max-width: 860px) {
+  .garden .about { position: static; }
+  .garden .field { overflow: auto hidden; }
+  /* The empty sky is above the words there, so it goes. */
+  .garden canvas { width: max(100%, 660px); margin: calc(8px - var(--sky) * max(100%, 660px)) 0 0; }
+  .garden .tip { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; max-width: none; transform: none !important; }
+}

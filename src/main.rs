@@ -1,6 +1,8 @@
 //! Shows how the code of a Git repository grew.
 
+mod github;
 mod page;
+mod profile;
 mod queue;
 mod scan;
 mod source;
@@ -10,6 +12,7 @@ mod ui;
 
 use clap::Parser;
 use git_grow_core::data::{Data, full, plural};
+use git_grow_core::garden::{self, Garden};
 use git_grow_core::{data, model};
 use model::Result;
 use source::{News, Source};
@@ -26,7 +29,8 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 ///
 /// Counts all lines of code files including comments and blank lines, but no
 /// documentation, data, vendored or generated files. Apart from fetching the
-/// main branch from your own remote, nothing leaves the computer.
+/// main branch from your own remote, nothing leaves the computer. Only --garden
+/// asks GitHub.
 #[derive(Parser)]
 #[command(version)]
 struct Options {
@@ -39,10 +43,15 @@ struct Options {
     /// Leave out files, such as 'assets/*'. Can be repeated
     #[arg(short = 'x', long, value_name = "GLOB")]
     exclude: Vec<String>,
+    /// Show all commits of a person on GitHub as a garden, without a name your own.
+    /// Needs the program gh
+    #[arg(long, value_name = "USER", conflicts_with_all = ["repo", "branch", "no_fetch"])]
+    garden: Option<Option<String>>,
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
-    /// Write light.svg, dark.svg, card.svg, banner.svg and badge.svg into a folder
+    /// Write light.svg, dark.svg, card.svg, banner.svg and badge.svg into a folder,
+    /// for a garden garden-light.svg, garden-dark.svg and garden.json
     #[arg(long, value_name = "FOLDER")]
     svg: Option<PathBuf>,
     /// Print the statistics as JSON
@@ -70,6 +79,9 @@ fn main() -> ExitCode {
 }
 
 fn run(options: Options) -> Result<()> {
+    if let Some(login) = &options.garden {
+        return show_garden(login.as_deref(), &options);
+    }
     let source = Source::open(&options.repo, options.branch.as_deref(), options.exclude)?;
     // Without these the interface would open for a moment and close again.
     source.tip()?;
@@ -98,6 +110,48 @@ fn run(options: Options) -> Result<()> {
         print(&summary(&data, &source));
     }
     Ok(())
+}
+
+fn show_garden(login: Option<&str>, options: &Options) -> Result<()> {
+    let account = github::Account::read(login)?;
+    let work = profile::read(&account, &options.exclude)?;
+    if work.missing > 0 {
+        let missing = plural(work.missing as i64, "repository").replace("ys", "ies");
+        eprintln!("{missing} could not be read.");
+    }
+    let now = chrono::Utc::now().timestamp();
+    let garden = garden::plant(&account.login, &work.commits, work.private, now)
+        .ok_or_else(|| format!("{} has no commits that git-grow can see.", account.login))?;
+    if let Some(folder) = &options.svg {
+        page::write_garden_pictures(&garden, folder)?;
+    }
+    if options.json {
+        print(&page::garden_json(&garden)?);
+    } else if options.plain || options.svg.is_some() && options.html.is_none() {
+        print(&garden_summary(&garden));
+    }
+    // A picture of a person is for looking at, so the page is what usually happens.
+    if options.html.is_some() || !(options.json || options.plain || options.svg.is_some()) {
+        let path = page::write_garden(&garden, options.html.clone().flatten().as_deref())?;
+        print(&path.to_string_lossy());
+        if !options.no_open {
+            source::open_in_browser(&path.to_string_lossy());
+        }
+    }
+    Ok(())
+}
+
+fn garden_summary(garden: &Garden) -> String {
+    let net = garden.added as i64 - garden.removed as i64;
+    let commits = plural(garden.commits as i64, "commit");
+    let (added, removed) = (full(garden.added), full(garden.removed));
+    format!(
+        "{}\n{} net lines of code\n{commits} since {}, +{added} −{removed}\n{}",
+        garden.name,
+        full(net),
+        garden.since,
+        garden.languages.join(", ")
+    )
 }
 
 /// Seconds that the clock of this computer is ahead of UTC at a time.

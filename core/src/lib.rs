@@ -6,6 +6,7 @@
 pub mod compare;
 pub mod data;
 pub mod diff;
+pub mod garden;
 pub mod history;
 pub mod languages;
 pub mod marks;

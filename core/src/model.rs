@@ -85,6 +85,8 @@ pub struct Raw {
     /// The tree of the first parent.
     pub before: Option<ObjectId>,
     pub commit: Commit,
+    /// Who wrote it, see `history::person`.
+    pub author: u64,
     /// Already compared at an earlier time.
     pub done: bool,
 }

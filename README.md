@@ -10,7 +10,7 @@ Lines of code over time and every single commit, in the browser, in the terminal
 [![License: MIT](https://img.shields.io/badge/license-MIT-338ced)](LICENSE)
 [![Lines of code](../../raw/git-grow/badge.svg)](https://mechming.github.io/git-grow/#Mechming/git-grow)
 
-**[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [Badges](#badges-and-banners) · [What counts](#what-counts) · [Privacy](#privacy)
+**[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [Your profile](#your-profile-as-a-garden) · [Badges](#badges-and-banners) · [What counts](#what-counts) · [Privacy](#privacy)
 
 <a href="https://mechming.github.io/git-grow/#Mechming/git-grow"><img src="../../raw/git-grow/banner.svg" alt="Lines of code of git-grow over time" width="100%"></a>
 
@@ -23,6 +23,7 @@ Lines of code over time and every single commit, in the browser, in the terminal
 | **A public repository** | Open **[mechming.github.io/git-grow](https://mechming.github.io/git-grow/)** and enter its address |
 | **A project on your computer** | [Install git-grow](#install) and run `git grow` in its folder |
 | **A badge or banner in your README** | [Copy one line](#badges-and-banners) |
+| **Everything that you ever wrote, on your profile** | [Plant a garden](#your-profile-as-a-garden) |
 | **Your repository on GitHub, always current** | Fill in **[this form](https://mechming.github.io/git-grow/#setup)**, which adds one small file |
 
 > [!TIP]
@@ -76,6 +77,7 @@ git grow -h                      # all options
 |---|---|
 | `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
 | `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
+| `--garden [USER]` | Show [all commits of a person](#your-profile-as-a-garden) on GitHub, without a name your own |
 | `--html[=FILE]` | Write a web page that works offline, and open it |
 | `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg`, and `banner.svg`, `badge.svg` and `card.svg` for a README |
 | `--json` | Print everything as JSON |
@@ -241,6 +243,76 @@ There is also `card.svg`, a larger picture with every commit:
 - **Banner, badge and card** are drawn again after every push to your main branch, which takes about a minute. GitHub can show the old picture for up to ten more minutes.
 - **New versions of git-grow** arrive by themselves, because the workflow uses `@v1`.
 
+## Your profile as a garden
+
+<div align="center">
+<a href="https://mechming.github.io/git-grow/#Mechming">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Mechming/Mechming/garden/garden-dark.svg">
+<img src="https://raw.githubusercontent.com/Mechming/Mechming/garden/garden-light.svg" alt="A garden that grows: every dot is a commit, every flower a month" width="840">
+</picture>
+</a>
+</div>
+
+All of your commits in all of your repositories, with the net lines of code that you wrote. Every dot is a commit and every flower a month. Whoever wrote more gets flowers for quarters or years, and dots for several commits. **[Click on it](https://mechming.github.io/git-grow/#Mechming)** and touch the flowers.
+
+**[This form](https://mechming.github.io/git-grow/#setup) fills in everything** when you choose **Your profile**. By hand it takes these steps:
+
+1. GitHub shows the README of a public repository with your own name on your profile. [Create it](https://github.com/new) if you have none.
+2. For your private repositories, [make a token](https://github.com/settings/personal-access-tokens/new?name=git-grow&description=Shows+my+commits+as+a+garden&contents=read) that may read the contents of **all repositories**, and save it in that repository as the secret `GARDEN_TOKEN`, in **Settings > Secrets and variables > Actions**. Without it only public ones count.
+3. Add this file as `.github/workflows/git-grow.yml`. It updates the branch `garden` every night.
+4. Put the picture into your README.
+
+<details>
+<summary><b>The file for your profile</b></summary>
+
+```yaml
+name: git-grow
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  push:
+    branches: [main]
+    paths: [.github/workflows/git-grow.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  garden:
+    uses: Mechming/git-grow/.github/workflows/publish-garden.yml@v1
+    secrets:
+      token: ${{ secrets.GARDEN_TOKEN }}
+```
+
+</details>
+
+<details>
+<summary><b>The picture for your README</b></summary>
+
+Replace `YOUR-NAME` in all places:
+
+```html
+<a href="https://mechming.github.io/git-grow/#YOUR-NAME">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YOUR-NAME/YOUR-NAME/garden/garden-dark.svg">
+    <img src="https://raw.githubusercontent.com/YOUR-NAME/YOUR-NAME/garden/garden-light.svg" alt="All of my commits as a garden" width="840">
+  </picture>
+</a>
+```
+
+</details>
+
+**What others see:** the numbers of commits and lines for every month and language, and whether most of it is private. Names of repositories, messages, days and times never leave the workflow, not even in its log.
+
+**What counts:** your commits on the main branch of your own repositories and those of your organizations and of others that you work on together, without merges. GitHub decides which commits are yours, so an address that is missing in [your settings](https://github.com/settings/emails) is missing here as well. A token of the kind above only sees your own private repositories. Those of organizations need a [classic token](https://github.com/settings/tokens/new?scopes=repo&description=git-grow) with the scope `repo`, which may also write.
+
+**How long it takes:** about half a minute for 40 repositories and less than ten for 1,100.
+
+To try it first, sign in with the [GitHub CLI](https://cli.github.com) and run `git grow --garden`, or `git grow --garden torvalds` for somebody else.
+
 ## What counts
 
 - **Counted:** all lines of code files, including comments and blank lines, in [more than 50 languages](core/src/languages.rs).
@@ -256,7 +328,7 @@ libs/** linguist-vendored
 
 ## Privacy
 
-- **In the terminal,** git-grow only talks to your own remote.
+- **In the terminal,** git-grow only talks to your own remote. Only `--garden` asks GitHub, through its own program `gh`.
 - **Folders that you drop on the website** never leave your computer.
 - **Public repositories on the website** come through the [free proxy of isomorphic-git](https://github.com/isomorphic-git/cors-proxy), which sees which one you open, because browsers may not download from GitHub, GitLab or Codeberg directly. There files above 1 MB are left out, and of very large repositories only the newest part is read.
 

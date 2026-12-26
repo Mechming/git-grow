@@ -7,11 +7,13 @@ use gix_hash::{ObjectId, oid};
 use gix_object::CommitRef;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BinaryHeap;
+use std::hash::BuildHasher;
 
 pub struct History<'a, 'r>(pub &'a mut Reader<'r>);
 
 pub struct Read {
     commit: Commit,
+    author: u64,
     pub tree: ObjectId,
     parents: Vec<ObjectId>,
 }
@@ -36,6 +38,7 @@ impl History<'_, '_> {
                 removed: 0,
                 growth: Box::default(),
             },
+            author: address(data.author),
             tree: data.tree(),
             parents,
         })
@@ -166,7 +169,8 @@ impl History<'_, '_> {
                     });
                 }
             }
-            visit(Raw { tree: read.tree, before, commit: read.commit, done: false });
+            let Read { commit, author, tree, .. } = read;
+            visit(Raw { tree, before, commit, author, done: false });
         }
         Ok(true)
     }
@@ -178,6 +182,17 @@ pub struct Branch {
     ids: FxHashSet<ObjectId>,
     /// Those that did not have their turn yet.
     waiting: FxHashMap<ObjectId, Read>,
+}
+
+/// Stands for the address of a person. Only equality matters.
+pub fn person(address: &[u8]) -> u64 {
+    foldhash::quality::FixedState::default().hash_one(address.to_ascii_lowercase())
+}
+
+fn address(line: &BStr) -> u64 {
+    let end = line.rfind_byte(b'>').unwrap_or(line.len());
+    let start = line[..end].rfind_byte(b'<').map_or(end, |at| at + 1);
+    person(line[start..end].trim())
 }
 
 /// Seconds since 1970 and the offset of the clock from a line such as

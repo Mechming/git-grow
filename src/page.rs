@@ -1,8 +1,9 @@
 //! The same statistics as one interactive page for the browser.
 
-use crate::model::Result;
+use crate::model::{Result, problem};
 use crate::source::{Source, cache_folder};
 use git_grow_core::data::Data;
+use git_grow_core::garden::{self, Garden};
 use git_grow_core::picture::{self, Theme};
 use git_grow_core::report;
 use std::path::{Path, PathBuf};
@@ -17,10 +18,13 @@ const SMALL: [(&str, Draw); 3] = [
 ];
 
 pub fn write(data: &Data, source: &Source, to: Option<&Path>) -> Result<PathBuf> {
-    let text = render(data, source)?;
+    save(&render(data, source)?, &source.name, to)
+}
+
+fn save(text: &str, name: &str, to: Option<&Path>) -> Result<PathBuf> {
     let path = match to {
         Some(path) => path.to_owned(),
-        None => cache_folder().join(format!("{}.html", source.name)),
+        None => cache_folder().join(format!("{name}.html")),
     };
     let failed = |error| format!("Could not write {}: {error}", path.display());
     if let Some(folder) = path.parent() {
@@ -45,6 +49,34 @@ pub fn write_pictures(data: &Data, source: &Source, folder: &Path) -> Result<()>
     Ok(())
 }
 
+pub fn write_garden(garden: &Garden, to: Option<&Path>) -> Result<PathBuf> {
+    save(&render_garden(garden)?, &format!("garden-of-{}", garden.name), to)
+}
+
+/// The pictures for a README and the data for the page on the website.
+pub fn write_garden_pictures(garden: &Garden, folder: &Path) -> Result<()> {
+    let failed = |error| format!("Could not write to {}: {error}", folder.display());
+    std::fs::create_dir_all(folder).map_err(failed)?;
+    for (theme, name) in [(Theme::Light, "garden-light.svg"), (Theme::Dark, "garden-dark.svg")] {
+        std::fs::write(folder.join(name), garden::draw(garden, theme)).map_err(failed)?;
+    }
+    std::fs::write(folder.join("garden.json"), garden_json(garden)?).map_err(failed)
+}
+
+pub fn garden_json(garden: &Garden) -> Result<String> {
+    // Nothing in it may end a script element.
+    Ok(serde_json::to_string(garden).map_err(problem)?.replace('<', "\\u003c"))
+}
+
+fn render_garden(garden: &Garden) -> Result<String> {
+    let style = concat!(include_str!("../site/dashboard.css"), include_str!("../site/garden.css"));
+    Ok(include_str!("garden.html")
+        .replace("/*NAME*/", &picture::escape(&garden.name))
+        .replace("/*STYLE*/", style)
+        .replace("/*SCRIPT*/", include_str!("../site/garden.js"))
+        .replace("/*DATA*/ null", &garden_json(garden)?))
+}
+
 pub fn json(data: &Data, source: &Source) -> Result<String> {
     report::json(data, &source.name, &source.branch, source.web.as_deref())
 }
@@ -62,6 +94,27 @@ fn render(data: &Data, source: &Source) -> Result<String> {
 mod tests {
     use super::*;
     use crate::testing::{Example, lines};
+
+    #[test]
+    fn garden_shows_only_sums() {
+        let mut example = Example::new();
+        example.write("private-name.rs", &lines(12));
+        example.commit("secret message");
+        let commits = example.read(&[]).commits;
+        let garden = garden::plant("me</script>", &commits, true, 1_800_000_000).unwrap();
+        let page = render_garden(&garden).unwrap();
+        assert!(!page.contains("/*DATA*/"));
+        assert_eq!(page.matches("</script>").count(), 1);
+        let folder = example.path().join("garden");
+        write_garden_pictures(&garden, &folder).unwrap();
+        for name in ["garden-light.svg", "garden-dark.svg", "garden.json"] {
+            let text = std::fs::read_to_string(folder.join(name)).unwrap();
+            assert!(text.contains("January 2026"));
+            for secret in ["private-name", "secret", "example", "@"] {
+                assert!(name.ends_with("svg") && secret == "@" || !text.contains(secret));
+            }
+        }
+    }
 
     #[test]
     fn page_is_complete_and_keeps_secrets() {
