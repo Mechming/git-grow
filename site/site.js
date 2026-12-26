@@ -34,8 +34,14 @@ function parse(text) {
   path = path.map(part => part.replace(/\.git$/, ""));
   return path.length >= 2 && path.every(part => /^[\w.-]+$/.test(part) && !/^\.+$/.test(part)) ? { host, path: path.join("/") } : null;
 }
+const short = ({ host, path }) => (host === "github.com" ? "" : `${host}/`) + path;
 /** The address of a repository on this website. */
-const address = ({ host, path }) => new URL((host === "github.com" ? "" : `${host}/`) + path, document.baseURI).href;
+const address = place => new URL(short(place), document.baseURI).href;
+/**
+ * The address to give to others. GitHub shows the page for the other one as well,
+ * but says 404, so chats have no preview and checks for dead links complain.
+ */
+const linkTo = place => new URL(`#${short(place)}`, document.baseURI).href;
 
 // ----------------------------------------------------------------- views
 
@@ -178,7 +184,7 @@ async function openRemote(place, fresh = false) {
       const data = await (await fetch(`${ready.name}/data.json`)).json();
       if (over()) return;
       show(data, true);
-      share(ready.name, address(place), async () => (await fetch(`${ready.name}/card.svg`)).text());
+      share(ready.name, address({ host, path: ready.name }), async () => (await fetch(`${ready.name}/card.svg`)).text());
       const again = Object.assign(document.createElement("button"), { type: "button", textContent: "Read it again now" });
       again.addEventListener("click", () => openRemote(place, true));
       $("note").replaceChildren(`Calculated on ${ready.date}. `, again);
@@ -202,7 +208,7 @@ async function openRemote(place, fresh = false) {
     if (over()) return;
   }
   const web = `https://${host}/${name}${host === "gitlab.com" ? "/-" : ""}/commit/`;
-  work({ url: `${PROXY}${host}/${name}.git`, name, web, depth, link: address({ host, path: name }) });
+  work({ url: `${PROXY}${host}/${name}.git`, name, web, depth, link: linkTo({ host, path: name }) });
 }
 
 /** Files of a folder that was dropped, chosen or listed by the browser. */
