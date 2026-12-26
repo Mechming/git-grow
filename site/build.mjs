@@ -60,6 +60,7 @@ async function calculate(name, work) {
   const { stdout } = await run(program, [clone, "--json", "--no-fetch", "--svg", place], { maxBuffer: 1 << 30 });
   await rm(clone, { recursive: true });
   const data = { ...JSON.parse(stdout), name };
+  if (!data.exact) throw new Error("The changes do not add up to the files.");
   await writeFile(join(place, "data.json"), JSON.stringify(data));
   await takePicture(join(place, "card.svg"), join(place, "card.png"));
 

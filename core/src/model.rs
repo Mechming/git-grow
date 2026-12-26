@@ -73,7 +73,8 @@ impl Stats {
 
 /// What the scan reports while it runs.
 pub enum Progress {
-    /// All files of the newest commit. Always comes first.
+    /// All files of the newest commit. Always comes first. When it comes again,
+    /// the scan starts from the beginning.
     Files(Vec<File>),
     /// The next commits, from new to old.
     Commits(Vec<Commit>),

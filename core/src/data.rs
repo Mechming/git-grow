@@ -30,6 +30,8 @@ pub struct Data {
     /// From old to new.
     pub steps: Vec<Step>,
     pub complete: bool,
+    /// Whether all changes together make exactly the files.
+    pub exact: bool,
     /// Languages with their own color, the largest first.
     pub own: Vec<Language>,
     group: Vec<u8>,
@@ -39,6 +41,7 @@ impl Data {
     pub fn add(&mut self, progress: Progress) {
         match progress {
             Progress::Files(files) => {
+                self.commits.clear();
                 self.files = files;
                 self.choose_colors(&self.sizes_now());
             }
@@ -76,6 +79,7 @@ impl Data {
             }
         }
         self.steps.reverse();
+        self.exact = self.complete && sizes == Sizes::default();
     }
 
     fn sizes_now(&self) -> Vec<i64> {

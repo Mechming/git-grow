@@ -309,7 +309,9 @@ impl Growth {
         other.0.into_iter().for_each(|(language, lines)| self.add(language, lines));
     }
 
-    pub fn finish(self) -> Box<[(Language, i32)]> {
+    pub fn finish(mut self) -> Box<[(Language, i32)]> {
+        // Threads finish in any order, but the result is always the same.
+        self.0.sort_unstable();
         let changed = self.0.into_iter().filter(|entry| entry.1 != 0);
         changed.map(|(language, lines)| (language, lines as i32)).collect()
     }
