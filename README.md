@@ -8,7 +8,7 @@ Lines of code over time and every single commit, in the browser, in the terminal
 [![Tests](https://github.com/Mechming/git-grow/actions/workflows/test.yml/badge.svg)](https://github.com/Mechming/git-grow/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/Mechming/git-grow?color=338ced)](https://github.com/Mechming/git-grow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-338ced)](LICENSE)
-[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/Mechming/git-grow)
+[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/#Mechming/git-grow)
 
 **[Try it in the browser](https://mechming.github.io/git-grow/)** · [Install](#install) · [Options](#options) · [Keys](#keys) · [Add it to your repository](#add-it-to-your-repository) · [Badges](#badges-and-banners) · [What counts](#what-counts) · [Privacy](#privacy)
 
@@ -194,7 +194,7 @@ This also adds the statistics to a website that you already publish.
 It opens the history of your repository. Replace `OWNER/REPOSITORY`:
 
 ```md
-[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/OWNER/REPOSITORY)
+[![Watch it grow](https://mechming.github.io/git-grow/button.svg)](https://mechming.github.io/git-grow/#OWNER/REPOSITORY)
 ```
 
 For GitLab and Codeberg, open your repository [on the website](https://mechming.github.io/git-grow/) and choose **Copy for README**.
