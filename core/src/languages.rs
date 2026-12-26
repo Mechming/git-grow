@@ -34,6 +34,7 @@ pub const LANGUAGES: &[(&str, &str, &str)] = &[
     ("Julia", "jl", ""),
     ("Kotlin", "kt kts", ""),
     ("Lua", "lua", ""),
+    ("MATLAB", "", ""),
     ("Makefile", "mk", "Makefile makefile GNUmakefile Justfile justfile"),
     ("Nim", "nim", ""),
     ("Nix", "nix", ""),
@@ -144,7 +145,7 @@ pub fn by_name(file: &[u8]) -> Option<Kind> {
             lower.copy_from_slice(ending);
             lower.make_ascii_lowercase();
             if let Some(&language) = tables.endings.get(&*lower) {
-                let unclear = matches!(&*lower, b"h" | b"ts");
+                let unclear = matches!(&*lower, b"h" | b"m" | b"ts");
                 return Some(if unclear { Kind::Unclear(language) } else { Kind::Code(language) });
             }
         }
@@ -157,12 +158,34 @@ pub fn by_name(file: &[u8]) -> Option<Kind> {
 pub fn find(kind: Kind, text: &[u8]) -> Option<Language> {
     match kind {
         Kind::Code(language) => Some(language),
+        Kind::Unclear(language) if name(language) == "Objective-C" => {
+            if is_objective_c(text) {
+                Some(language)
+            } else {
+                by_title("MATLAB")
+            }
+        }
         // Qt keeps translations in XML files with the ending of TypeScript.
         Kind::Unclear(_) if text.trim_ascii_start().starts_with(b"<") => None,
         Kind::Unclear(language) if name(language) == "C" && is_cpp(text) => by_title("C++"),
         Kind::Unclear(language) => Some(language),
         Kind::MaybeScript => by_first_line(text),
     }
+}
+
+/// Recognize Objective-C directives in files that share MATLAB's .m ending.
+fn is_objective_c(text: &[u8]) -> bool {
+    let directives: [&[u8]; 6] = [
+        b"#import",
+        b"@import",
+        b"@interface",
+        b"@implementation",
+        b"@protocol",
+        b"@autoreleasepool",
+    ];
+    text.split(|&byte| byte == b'\n')
+        .map(<[u8]>::trim_ascii_start)
+        .any(|line| directives.iter().any(|directive| line.starts_with(directive)))
 }
 
 /// Whether a header has something that C does not know.
@@ -213,7 +236,7 @@ pub fn is_generated(file: &[u8]) -> bool {
 pub fn fingerprint() -> u64 {
     use std::hash::BuildHasher;
     // Count up when `find` changes.
-    const FIND: u32 = 2;
+    const FIND: u32 = 3;
     let rules = (LANGUAGES, INTERPRETERS, FOREIGN_FOLDERS, GENERATED, FIND);
     foldhash::quality::FixedState::default().hash_one(rules)
 }
@@ -259,6 +282,11 @@ mod tests {
     #[test]
     fn content_tells_languages_with_the_same_ending() {
         for (file, text, language) in [
+            ("plot.m", "% MATLAB script\nx = 1:10;\nplot(x);\n", Some("MATLAB")),
+            ("plot.M", "function out = twice(x)\nout = 2 * x;\nend\n", Some("MATLAB")),
+            ("App.m", "  #import <Foundation/Foundation.h>\n", Some("Objective-C")),
+            ("App.m", "@implementation App\n@end\n", Some("Objective-C")),
+            ("App.mm", "int main() {}\n", Some("Objective-C")),
             ("a.ts", "export const a = 1;\n", Some("TypeScript")),
             ("bitcoin_de.ts", "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n", None),
             ("bitcoin_en.ts", "\n<TS language=\"en\">", None),
