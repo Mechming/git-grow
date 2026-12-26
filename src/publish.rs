@@ -124,7 +124,7 @@ fn readme(login: &str, date: &str) -> String {
 fn picture(login: &str) -> String {
     let files = format!("https://raw.githubusercontent.com/{login}/{login}/garden/garden");
     format!(
-        "<a href=\"{WEBSITE}#{login}\">
+        "<a href=\"https://github.com/Mechming/git-grow\">
   <picture>
     <source media=\"(prefers-color-scheme: dark)\" srcset=\"{files}-dark.svg\">
     <img src=\"{files}-light.svg\" alt=\"All of my work as a garden\" width=\"840\">

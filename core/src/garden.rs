@@ -11,19 +11,20 @@ use crate::data::{DAY, GROUPS, date, full, plural};
 use crate::languages::{self, LANGUAGES, Language};
 use crate::model::Commit;
 use crate::picture::{Theme, escape};
+use crate::scene::{BUTTERFLIES, FIREFLIES, draw_animals, draw_bugs, draw_sky};
 use chrono::Datelike;
 use serde::Serialize;
 use std::f64::consts::PI;
 use std::fmt::Write;
 use std::iter::repeat_n;
 
-const WIDTH: f64 = 840.0;
+pub const WIDTH: f64 = 840.0;
 const HEIGHT: f64 = 400.0;
-const GROUND: f64 = 360.0;
+pub const GROUND: f64 = 360.0;
 /// From the edge to the first and the last root.
 const SIDE: f64 = 30.0;
 /// The words at the top left end here.
-const WORDS: f64 = 128.0;
+pub const WORDS: f64 = 128.0;
 /// The length of a period in months and how many of them look good. More flowers
 /// get too small, and more dots make the file too large.
 const PERIODS: [(i64, i64); 2] = [(1, 36), (3, 24)];
@@ -285,11 +286,11 @@ fn times(length: i64, start: i64, count: i64, x: impl Fn(i64) -> f64) -> Vec<(f6
 // ------------------------------------------------------------------ places
 
 /// The same number from 0 to 1 for the same flower every time.
-fn chance(seed: f64) -> f64 {
+pub fn chance(seed: f64) -> f64 {
     ((seed * 127.1 + 11.7).sin() * 43758.5453).rem_euclid(1.0)
 }
 
-fn round(value: f64) -> f64 {
+pub fn round(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
@@ -318,7 +319,7 @@ struct Placed {
     stem: Points,
 }
 
-fn near(a: (f64, f64), b: (f64, f64), distance: f64) -> bool {
+pub fn near(a: (f64, f64), b: (f64, f64), distance: f64) -> bool {
     let (x, y) = (a.0 - b.0, a.1 - b.1);
     x * x + y * y < distance * distance
 }
@@ -326,8 +327,7 @@ fn near(a: (f64, f64), b: (f64, f64), distance: f64) -> bool {
 /// Finds a place for every flower, the large ones first. They get smaller until
 /// all of them fit.
 fn arrange(garden: &mut Garden) {
-    let words = lines(garden).iter().map(|line| width(line, 14.0)).fold(0.0, f64::max);
-    let words = words.max(legend(garden).last().map_or(0.0, |(x, name, _)| x + width(name, 13.0)));
+    let words = words(garden);
     let mut order: Vec<_> = (0..garden.flowers.len()).collect();
     order.sort_by_key(|&at| std::cmp::Reverse(garden.flowers[at].all_dots()));
     let mut space = 6.4;
@@ -408,8 +408,14 @@ fn place(
 
 // ------------------------------------------------------------------- words
 
+/// Where the words at the top left end.
+pub fn words(garden: &Garden) -> f64 {
+    let words = lines(garden).iter().map(|line| width(line, 14.0)).fold(0.0, f64::max);
+    words.max(legend(garden).last().map_or(0.0, |(x, name, _)| x + width(name, 13.0)))
+}
+
 /// About how wide a text is, because an SVG cannot find out.
-fn width(text: &str, size: f64) -> f64 {
+pub fn width(text: &str, size: f64) -> f64 {
     let letter = |letter: char| match letter {
         ' ' | 'i' | 'l' | 'j' | 'f' | 't' | '.' | ',' | '·' | '/' | 'I' => 0.31,
         'r' | 's' | '-' => 0.45,
@@ -481,7 +487,7 @@ struct Colors {
 }
 
 /// The color of private contributions, whose dots are almost empty.
-const PRIVATE: usize = GROUPS;
+pub const PRIVATE: usize = GROUPS;
 
 /// The background is that of GitHub.
 const LIGHT: Colors = Colors {
@@ -512,7 +518,7 @@ fn opening(flower: &Flower) -> f64 {
 }
 
 /// The color of "Other" is always the last one.
-fn color(garden: &Garden, at: usize) -> usize {
+pub fn color(garden: &Garden, at: usize) -> usize {
     if garden.languages.get(at).is_none_or(|&name| name == "Other") { GROUPS - 1 } else { at }
 }
 
@@ -557,7 +563,7 @@ pub fn draw(garden: &Garden, theme: Theme) -> String {
     }
     out.push_str(if dark { FIREFLIES } else { BUTTERFLIES });
     out.push_str(
-        "@media(prefers-reduced-motion:reduce){.b{display:none}*{animation:none!important}}\
+        "@media(prefers-reduced-motion:reduce){.b,.z{display:none}*{animation:none!important}}\
          </style><defs>",
     );
     for (at, color) in colors.groups.iter().enumerate() {
@@ -570,12 +576,16 @@ pub fn draw(garden: &Garden, theme: Theme) -> String {
         );
     }
     out.push_str("</defs>");
+    draw_sky(&mut out, garden, dark);
     draw_ground(&mut out, garden, colors);
     // Small flowers are in front.
     let mut order: Vec<_> = garden.flowers.iter().collect();
     order.sort_by(|a, b| b.radius.total_cmp(&a.radius));
+    out.push_str("<g class=\"k\">");
     order.into_iter().for_each(|flower| draw_flower(&mut out, garden, flower));
+    out.push_str("</g>");
     draw_animals(&mut out, garden, dark);
+    draw_bugs(&mut out, garden, dark);
     draw_words(&mut out, garden);
     out.push_str("</svg>\n");
     out
@@ -588,7 +598,7 @@ const FRAMES: u32 = 40;
 const STRIP: u32 = 60;
 
 /// Seconds until everything has grown.
-fn end(garden: &Garden) -> f64 {
+pub fn end(garden: &Garden) -> f64 {
     let end = |flower: &Flower| begin(flower) + 0.6 + opening(flower);
     garden.flowers.iter().map(end).fold(0.0, f64::max)
 }
@@ -744,49 +754,6 @@ fn draw_flower(out: &mut String, garden: &Garden, flower: &Flower) {
     out.push_str("</g></g>");
 }
 
-const FIREFLIES: &str = ".b{fill:#ffe9a3;opacity:0;animation:b 9s ease-in-out infinite}\
-    @keyframes b{0%,100%{opacity:0}20%{opacity:.9;transform:translate(14px,-18px)}\
-    35%{opacity:.15}50%{opacity:.8;transform:translate(-10px,-34px)}65%{opacity:.1}\
-    80%{opacity:.85;transform:translate(16px,-14px)}}";
-const BUTTERFLIES: &str = ".b{animation:b 16s ease-in-out infinite}\
-    .w{transform-box:fill-box;animation:w .34s ease-in-out infinite alternate}\
-    @keyframes w{from{transform:scaleX(1)}to{transform:scaleX(.25)}}\
-    @keyframes b{0%,100%{transform:none}20%{transform:translate(46px,-34px) rotate(14deg)}\
-    40%{transform:translate(98px,4px) rotate(-8deg)}60%{transform:translate(60px,30px) \
-    rotate(-20deg)}80%{transform:translate(-24px,-16px) rotate(8deg)}}";
-
-/// Only for fun. They come when everything has grown.
-fn draw_animals(out: &mut String, garden: &Garden, dark: bool) {
-    let start = end(garden);
-    if dark {
-        for at in 0..9 {
-            let seed = f64::from(at) + 0.3;
-            let _ = write!(
-                out,
-                "<circle class=\"b\" cx=\"{}\" cy=\"{}\" r=\"1.7\" style=\"animation-delay:{:.1}s\"/>",
-                round(40.0 + 85.0 * f64::from(at) + 60.0 * chance(seed)),
-                round(GROUND - 30.0 - 110.0 * chance(seed + 7.0)),
-                start * 0.7 + 6.0 * chance(seed + 3.0)
-            );
-        }
-        return;
-    }
-    for (at, color) in [(0u8, "#f2a600"), (1, "#ee7fac")] {
-        let seed = f64::from(at);
-        let wing = "c-2 -7 -9 -8 -9 -3 0 3 3 5 9 3 -5 0 -7 3 -5 5 2 2 5 -1 5 -5z";
-        let _ = write!(
-            out,
-            "<g transform=\"translate({} {})\"><g class=\"b\" fill=\"{color}\" \
-             style=\"animation-delay:{:.1}s\"><path class=\"w\" style=\"transform-origin:right\" \
-             d=\"M0 0{wing}\"/><g transform=\"scale(-1 1)\"><path class=\"w\" \
-             style=\"transform-origin:right\" d=\"M0 0{wing}\"/></g></g></g>",
-            round(180.0 + 360.0 * seed),
-            round(GROUND - 150.0 + 40.0 * chance(seed)),
-            -5.0 * seed
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -893,8 +860,8 @@ mod tests {
         assert_eq!((garden.flowers[0].buds, &*garden.since), (40, "July 2026"));
         assert_eq!((garden.flowers[1].buds, garden.flowers[1].all_dots()), (3, 5));
         let picture = draw(&garden, Theme::Light);
-        // One of them explains the others.
-        assert_eq!(picture.matches("<circle class=\"c6\"").count(), 44);
+        // One of them explains the others, and one falls on a bug.
+        assert_eq!(picture.matches("<circle class=\"c6\"").count(), 45);
         assert!(picture.contains("me: 9 net lines of public code in 2 commits since July 2026"));
         assert!(picture.contains("And 43 private contributions · one dot each"));
         check(&garden);

@@ -430,7 +430,7 @@ const pictures = ([link, folder]) => `<!-- A banner that plays the history -->
 <a href="${link}"><img src="${folder}badge.svg" alt="Lines of code"></a>
 `;
 
-const gardenPicture = login => `<a href="${gardenLink(login)}">
+const gardenPicture = login => `<a href="https://github.com/Mechming/git-grow">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="${gardenFiles(login)}garden-dark.svg">
     <img src="${gardenFiles(login)}garden-light.svg" alt="All of my work as a garden" width="840">
@@ -484,7 +484,7 @@ function setupSteps(kind, place, branch) {
   const create = [["Create the public repository ", bold(`${login}/${login}`), " with a README. GitHub shows it on your profile. Skip this if you have it."],
     go("Create it", `/new?${new URLSearchParams({ name: login, visibility: "public" })}`)];
   const file = [["Add this file and commit it. The garden then grows every night, for the first time right away."], add];
-  const show = [[way === "computer" ? "Paste" : "Wait a few minutes until the garden is there, then paste", " the picture into your README. A click on it opens a page where you can touch the flowers."],
+  const show = [[way === "computer" ? "Paste" : "Wait a few minutes until the garden is there, then paste", " the picture into your README."],
     copy, go("Edit the README", `/${place}/edit/${branch}/README.md`)];
   return {
     number: () => [create,

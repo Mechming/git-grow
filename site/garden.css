@@ -3,6 +3,7 @@
 /* The canvas is a little larger than the garden, see EDGE in garden.js. */
 .garden canvas { display: block; width: calc(100% * 874 / 840); margin: calc(-100% * 17 / 840) 0 0 calc(-100% * 17 / 840); border-radius: 12px; outline-offset: 4px; touch-action: pan-y; }
 .garden canvas.over { cursor: pointer; }
+.garden canvas.aim { cursor: crosshair; }
 .garden .about { position: absolute; z-index: 1; top: 0; left: 0; pointer-events: none; }
 .garden .about a { pointer-events: auto; text-decoration: none; }
 .garden .about h1 { font-size: 20px; letter-spacing: -.01em; }
@@ -11,6 +12,13 @@
 .garden .legend i { border-radius: 50%; }
 .garden i.private { border: 1.5px solid var(--private); background: color-mix(in srgb, var(--private) 28%, transparent); }
 .garden .below { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.garden .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.garden .controls button { margin: 0; border-color: var(--rule); color: var(--ink); }
+.garden .controls button:hover { border-color: var(--c0); }
+.garden .score { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+.garden .score:empty { display: none; }
+/* Without movement there are no bugs. */
+@media (prefers-reduced-motion: reduce) { .garden .hunt, .garden .helper { display: none; } }
 .garden .tip { width: 232px; padding: 12px 14px; }
 .garden .tip b.when { display: block; margin-bottom: 4px; font-size: 14px; }
 .garden .tip .bar { display: flex; gap: 2px; height: 8px; margin: 10px 0 8px; }
