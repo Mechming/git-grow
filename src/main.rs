@@ -42,6 +42,9 @@ struct Options {
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
+    /// Write a picture for light and one for dark pages into a folder
+    #[arg(long, value_name = "FOLDER")]
+    svg: Option<PathBuf>,
     /// Print the statistics as JSON
     #[arg(long)]
     json: bool,
@@ -71,13 +74,17 @@ fn run(options: Options) -> Result<()> {
     // Without these the interface would open for a moment and close again.
     source.tip()?;
     let terminal = std::io::stdout().is_terminal() && std::io::stdin().is_terminal();
-    if options.html.is_none() && !options.plain && !options.json && terminal {
+    let files = options.html.is_some() || options.svg.is_some();
+    if !files && !options.plain && !options.json && terminal {
         return ui::run(source, !options.no_fetch);
     }
 
     let data = read(&source, !options.no_fetch)?;
     if data.files.is_empty() && data.steps.iter().all(|step| step.sizes == [0; data::GROUPS]) {
         return Err("There is no code in this repository that repo-stats knows.".into());
+    }
+    if let Some(folder) = &options.svg {
+        page::write_pictures(&data, &source, folder)?;
     }
     if options.json {
         print(&page::json(&data, &source)?);
@@ -87,7 +94,7 @@ fn run(options: Options) -> Result<()> {
         if !options.no_open {
             source::open_in_browser(&path.to_string_lossy());
         }
-    } else {
+    } else if options.plain || options.svg.is_none() {
         print(&summary(&data, &source));
     }
     Ok(())

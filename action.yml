@@ -1,0 +1,23 @@
+name: repo-stats
+description: Shows how the code of a repository grew, as an interactive page or as pictures
+author: Mechming
+branding:
+  icon: bar-chart-2
+  color: blue
+inputs:
+  html:
+    description: File for the interactive page
+  svg:
+    description: Folder for the pictures light.svg and dark.svg
+  exclude:
+    description: Files to leave out, one pattern such as assets/* on each line
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        HTML: ${{ inputs.html }}
+        SVG: ${{ inputs.svg }}
+        EXCLUDE: ${{ inputs.exclude }}
+        ACTION: ${{ github.action_path }}
+      run: bash "$ACTION/action/run.sh"

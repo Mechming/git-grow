@@ -241,6 +241,82 @@ addEventListener("drop", event => {
   if (item?.kind === "file") openDropped(item.webkitGetAsEntry());
 });
 
+// ------------------------------------------------------- other people's use
+
+/** The workflow for a repository. The README shows the same files. */
+const WORKFLOWS = {
+  pages: branch => `name: Code statistics
+
+on:
+  push:
+    branches: [${branch}]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  statistics:
+    uses: Mechming/repo-stats/.github/workflows/publish-pages.yml@v1
+`,
+  // Once a day, because private repositories have a limited time for workflows.
+  private: branch => `name: Code statistics
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  push:
+    branches: [${branch}]
+    paths: [.github/workflows/repo-stats.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  statistics:
+    uses: Mechming/repo-stats/.github/workflows/publish-private.yml@v1
+`,
+};
+
+const setup = $("setup");
+function setupPlace() {
+  const place = parse(setup.repository.value);
+  return place?.host === "github.com" ? place.path : null;
+}
+function showSetup() {
+  const branch = setup.branch.value.trim() || "main", place = setupPlace(), pages = setup.kind.value === "pages";
+  $("setup-file").textContent = WORKFLOWS[setup.kind.value](branch);
+  const link = (text, path) => place
+    ? Object.assign(document.createElement("a"), { textContent: text, href: `https://github.com/${place}${path}`, target: "_blank", rel: "noreferrer" })
+    : text;
+  const steps = pages
+    ? [["Open the ", link("Pages settings", "/settings/pages"), " of the repository and choose GitHub Actions as the source."],
+      ["Add the file with the button above and commit it."],
+      ["After about a minute the page is online."]]
+    : [["Add the file with the button above and commit it."],
+      ["After about a minute there is a branch ", link("repo-stats", "/tree/repo-stats"), " with the charts and a link to the interactive page."]];
+  $("setup-steps").replaceChildren(...steps.map(parts => {
+    const item = document.createElement("li");
+    item.append(...parts);
+    return item;
+  }));
+}
+setup.addEventListener("input", () => { $("setup-problem").textContent = ""; showSetup(); });
+setup.addEventListener("submit", event => {
+  event.preventDefault();
+  const place = setupPlace(), branch = setup.branch.value.trim() || "main";
+  if (!place) $("setup-problem").textContent = "Enter your repository on GitHub, such as octocat/hello-world.";
+  else if (!/^[\w./-]+$/.test(branch)) $("setup-problem").textContent = "This is not the name of a branch.";
+  else {
+    const file = new URLSearchParams({ filename: ".github/workflows/repo-stats.yml", value: WORKFLOWS[setup.kind.value](branch) });
+    open(`https://github.com/${place}/new/${branch}?${file}`, "_blank", "noreferrer");
+  }
+});
+showSetup();
+
 // ------------------------------------------------------------ start page
 
 $("open").addEventListener("submit", event => {
@@ -258,6 +334,11 @@ $("open").addEventListener("submit", event => {
 function route() {
   const text = decodeURIComponent(location.hash.slice(1));
   if (!text) return home();
+  // A link to a part of the start page.
+  if (text === "setup") {
+    home();
+    return void setup.scrollIntoView();
+  }
   const place = parse(text);
   if (place) openRemote(place);
   else home("This address is not a repository.");

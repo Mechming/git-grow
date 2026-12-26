@@ -11,6 +11,7 @@ pub mod languages;
 pub mod marks;
 pub mod model;
 pub mod packs;
+pub mod picture;
 pub mod report;
 mod tree;
 pub mod unpack;

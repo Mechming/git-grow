@@ -1,0 +1,74 @@
+# For other repositories: shows their statistics inside of GitHub, where only
+# people with access to the repository see them. The README explains how to use it.
+name: Publish inside of GitHub
+
+on:
+  workflow_call:
+    inputs:
+      exclude:
+        description: Files to leave out, one pattern on each line
+        type: string
+        default: ""
+
+concurrency:
+  group: repo-stats
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Mechming/repo-stats@v1
+        with:
+          html: ${{ runner.temp }}/repo-stats.html
+          svg: ${{ runner.temp }}/branch
+          exclude: ${{ inputs.exclude }}
+      # GitHub opens a single HTML file directly in the browser.
+      - id: page
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/repo-stats.html
+          archive: false
+      - name: Update the branch repo-stats
+        env:
+          PAGE: ${{ steps.page.outputs.artifact-url }}
+          FOLDER: ${{ runner.temp }}/branch
+        run: |
+          mark='<!-- Written by repo-stats. Changes here get lost. -->'
+          # Never replace a branch that somebody made for something else.
+          if git fetch --quiet --depth 1 origin refs/heads/repo-stats 2>/dev/null &&
+            ! git show FETCH_HEAD:README.md 2>/dev/null | grep --quiet --fixed-strings "$mark"; then
+            echo "::error::There is already another branch with the name repo-stats."
+            exit 1
+          fi
+          cat > "$FOLDER/README.md" <<END
+          $mark
+          # ${GITHUB_REPOSITORY#*/} in numbers
+
+          **[Open the interactive version]($PAGE)**
+
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="dark.svg">
+            <img src="light.svg" alt="Code statistics" width="960">
+          </picture>
+
+          $(date --utc '+%-d %B %Y'), made with [repo-stats](https://github.com/Mechming/repo-stats). GitHub keeps the interactive version for up to 90 days, a new run makes a new one.
+          END
+          # A single commit without a history, so that the repository stays small.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
+          export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          git --work-tree "$FOLDER" add --all --force .
+          commit=$(git commit-tree "$(git write-tree)" -m 'Update the code statistics')
+          git push --quiet --force origin "$commit:refs/heads/repo-stats"
+          {
+            echo "- [Interactive statistics]($PAGE)"
+            echo "- [Pictures]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/repo-stats)"
+          } >> "$GITHUB_STEP_SUMMARY"

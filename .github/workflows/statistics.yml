@@ -1,0 +1,14 @@
+# The statistics of this repository, made like in any other one.
+name: Statistics
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  statistics:
+    uses: ./.github/workflows/publish-private.yml

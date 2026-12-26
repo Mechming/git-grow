@@ -13,15 +13,93 @@ Open [mechming.github.io/repo-stats](https://mechming.github.io/repo-stats/) and
 
 Folders from your computer stay there. Browsers may not download from GitHub directly, so public repositories come through the [free proxy of isomorphic-git](https://github.com/isomorphic-git/cors-proxy), which sees which repository you open. Files above 1 MB are left out, and of very large repositories only the newest part is read.
 
+## On your own repository
+
+GitHub can calculate the statistics of your repository and keep them up to date. The [form on the website](https://mechming.github.io/repo-stats/#setup) adds the file that this needs. By hand, save one of these as `.github/workflows/repo-stats.yml`.
+
+### For everyone, on GitHub Pages
+
+First open **Settings > Pages** in your repository and choose **GitHub Actions** as the source. The page then is at `https://OWNER.github.io/REPOSITORY/`.
+
+```yaml
+name: Code statistics
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  statistics:
+    uses: Mechming/repo-stats/.github/workflows/publish-pages.yml@v1
+```
+
+This replaces what is on the Pages of the repository. To add the statistics to a page that you already have, use the action below.
+
+### Only for people with access, also in private repositories
+
+This makes a branch `repo-stats` in your repository. It [looks like this](https://github.com/Mechming/repo-stats/tree/repo-stats): the charts as pictures and a link to the interactive page, which GitHub opens in the browser. Nothing leaves GitHub.
+
+```yaml
+name: Code statistics
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  push:
+    branches: [main]
+    paths: [.github/workflows/repo-stats.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  statistics:
+    uses: Mechming/repo-stats/.github/workflows/publish-private.yml@v1
+```
+
+It runs once a day, because private repositories have a limited time for workflows. This shows the pictures in your README as well:
+
+```html
+<a href="../../tree/repo-stats">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../raw/repo-stats/dark.svg">
+    <img src="../../raw/repo-stats/light.svg" alt="Code statistics">
+  </picture>
+</a>
+```
+
+### In your own workflow
+
+The action writes the page, the pictures or both. It needs the whole history:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
+- uses: Mechming/repo-stats@v1
+  with:
+    html: site/statistics.html
+    svg: site/pictures
+    exclude: |
+      assets/*
+```
+
 ## In the terminal
 
-Install it with [Rust](https://rustup.rs):
+Download it for Linux, macOS or Windows from the [releases](https://github.com/Mechming/repo-stats/releases/latest), or build it with [Rust](https://rustup.rs):
 
 ```sh
 cargo install --git https://github.com/Mechming/repo-stats
 ```
 
-The same command gets a new version. Then run it in any repository:
+Then run it in any repository:
 
 ```sh
 repo-stats                  # this folder
@@ -45,6 +123,7 @@ The mouse works as well.
 | `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
 | `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
 | `--html[=FILE]` | Write everything as a web page that works offline, and open it |
+| `--svg FOLDER` | Write the charts as `light.svg` and `dark.svg` |
 | `--json` | Print everything as JSON |
 | `-p`, `--plain` | Print a summary, which also happens without a terminal |
 | `--no-open` | Do not open a browser |
@@ -91,6 +170,7 @@ The numbers are the smallest possible ones, the same as those of `git log --mini
 | [src](src) | The program for the terminal. [scan.rs](src/scan.rs) runs the engine on all cores, [source.rs](src/source.rs) fetches and saves, [ui](src/ui) has one file for each view |
 | [web](web/src) | The engine for the browser: downloads like Git and runs the engine in one thread |
 | [site](site) | The website. [dashboard.js](site/dashboard.js) also makes the page of `--html` |
+| [action](action) | The action for other repositories, with [action.yml](action.yml) |
 | [gallery](gallery) | The examples on the website. Add a line to [repositories.txt](gallery/repositories.txt) for another one |
 
 ```sh
@@ -108,3 +188,5 @@ node gallery/build.mjs target/release/repo-stats dist/data
 ```
 
 GitHub does the same after every change on `main` and once a week, see the [workflow](.github/workflows/pages.yml).
+
+For a new version, change it in `Cargo.toml`, run `cargo check` and push a tag such as `v1.0.1`. The [release workflow](.github/workflows/release.yml) builds the program for all systems and moves the tag `v1`, which other repositories use.

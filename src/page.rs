@@ -3,6 +3,7 @@
 use crate::model::Result;
 use crate::source::{Source, cache_folder};
 use repo_stats_core::data::Data;
+use repo_stats_core::picture::{self, Theme};
 use repo_stats_core::report;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,17 @@ pub fn write(data: &Data, source: &Source, to: Option<&Path>) -> Result<PathBuf>
     }
     std::fs::write(&path, text).map_err(failed)?;
     Ok(path.canonicalize().unwrap_or(path))
+}
+
+/// Writes a picture for light and one for dark pages into a folder.
+pub fn write_pictures(data: &Data, source: &Source, folder: &Path) -> Result<()> {
+    let failed = |error| format!("Could not write to {}: {error}", folder.display());
+    std::fs::create_dir_all(folder).map_err(failed)?;
+    for (theme, name) in [(Theme::Light, "light.svg"), (Theme::Dark, "dark.svg")] {
+        let picture = picture::draw(data, &source.name, theme);
+        std::fs::write(folder.join(name), picture).map_err(failed)?;
+    }
+    Ok(())
 }
 
 pub fn json(data: &Data, source: &Source) -> Result<String> {
@@ -50,5 +62,13 @@ mod tests {
         assert!(page.contains(r#""web":"https://github.com/me/thing/commit/""#));
         assert!(page.contains(r#""languages":["Rust"]"#));
         assert!(!page.contains("secret"));
+
+        let folder = example.path().join("pictures");
+        write_pictures(&example.read(&[]), &example.source(&[]), &folder).unwrap();
+        for name in ["light.svg", "dark.svg"] {
+            let picture = std::fs::read_to_string(folder.join(name)).unwrap();
+            assert!(picture.starts_with("<svg ") && picture.ends_with("</svg>\n"));
+            assert!(picture.contains("thing: 3 lines of code") && !picture.contains("secret"));
+        }
     }
 }

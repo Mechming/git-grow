@@ -1,0 +1,69 @@
+# Builds the program for all systems when a version tag arrives.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        # The names are those of the runners, so that the action finds its file.
+        include:
+          - { name: Linux-X64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: Linux-ARM64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { name: macOS-ARM64, os: macos-15, target: aarch64-apple-darwin }
+          - { name: macOS-X64, os: macos-15, target: x86_64-apple-darwin }
+          - { name: Windows-X64, os: windows-2025, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+          NAME: repo-stats-${{ matrix.name }}
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          cd "target/$TARGET/release"
+          file=repo-stats
+          [[ -f repo-stats.exe ]] && file=repo-stats.exe
+          tar -czf "$GITHUB_WORKSPACE/$NAME.tar.gz" "$file"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: repo-stats-*.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          [[ "$TAG" == "v$version" ]] || { echo "::error::Cargo.toml has version $version"; exit 1; }
+          gh release create "$TAG" files/* --title "$TAG" --generate-notes
+          # Other repositories use the newest version of v1.
+          git push --force origin "HEAD:refs/tags/${TAG%%.*}"
