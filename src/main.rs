@@ -113,15 +113,15 @@ fn run(options: Options) -> Result<()> {
 }
 
 fn show_garden(login: Option<&str>, options: &Options) -> Result<()> {
-    let account = github::Account::read(login)?;
-    let work = profile::read(&account, &options.exclude)?;
+    let owner = github::Owner::read(login)?;
+    let work = profile::read(&owner, &options.exclude)?;
     if work.missing > 0 {
         let missing = plural(work.missing as i64, "repository").replace("ys", "ies");
         eprintln!("{missing} could not be read.");
     }
     let now = chrono::Utc::now().timestamp();
-    let garden = garden::plant(&account.login, &work.commits, work.private, now)
-        .ok_or_else(|| format!("{} has no commits that git-grow can see.", account.login))?;
+    let garden = garden::plant(&owner.login, &work.commits, work.private, now)
+        .ok_or_else(|| format!("{} has no commits that git-grow can see.", owner.login))?;
     if let Some(folder) = &options.svg {
         page::write_garden_pictures(&garden, folder)?;
     }

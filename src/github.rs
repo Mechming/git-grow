@@ -9,7 +9,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-pub struct Account {
+pub struct Owner {
     pub login: String,
     /// The addresses in their commits, as `history::person` writes them.
     pub addresses: FxHashSet<u64>,
@@ -44,7 +44,7 @@ const COMMITS: &str = "query($ids: [ID!]!, $person: ID!) { nodes(ids: $ids) { ..
 const TOGETHER: usize = 20;
 const THREADS: usize = 8;
 
-impl Account {
+impl Owner {
     /// Without a name it is the one who is signed in.
     pub fn read(login: Option<&str>) -> Result<Self> {
         let me = text(&ask("query { viewer { login } }", &json!({}))?["viewer"]["login"]);

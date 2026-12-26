@@ -1,6 +1,6 @@
 //! Reads what one person wrote in all of their repositories.
 
-use crate::github::{Account, Repository};
+use crate::github::{Owner, Repository};
 use crate::model::{Commit, Result, problem};
 use crate::scan::{Objects, open_packs};
 use crate::source::cache_folder;
@@ -32,8 +32,8 @@ pub struct Work {
     pub missing: usize,
 }
 
-pub fn read(account: &Account, exclude: &[String]) -> Result<Work> {
-    let all = &account.repositories;
+pub fn read(owner: &Owner, exclude: &[String]) -> Result<Work> {
+    let all = &owner.repositories;
     let folder = Folder::new()?;
     let (next, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let results = Mutex::new(Vec::new());
@@ -49,7 +49,7 @@ pub fn read(account: &Account, exclude: &[String]) -> Result<Work> {
                 {
                     let place = folder.0.join(at.to_string());
                     let commits = download(repository, &place).and_then(|()| {
-                        own(&place, &account.addresses, exclude, repository.size > LARGE)
+                        own(&place, &owner.addresses, exclude, repository.size > LARGE)
                     });
                     let _ = std::fs::remove_dir_all(&place);
                     results.lock().expect("no thread stopped")[at] = commits.ok();
