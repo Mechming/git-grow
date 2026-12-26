@@ -127,6 +127,8 @@ pub fn name(language: Language) -> &'static str {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Code(Language),
+    /// Several languages share this ending, so the content has to tell.
+    Unclear(Language),
     /// No ending, so the first line has to tell.
     MaybeScript,
 }
@@ -142,7 +144,8 @@ pub fn by_name(file: &[u8]) -> Option<Kind> {
             lower.copy_from_slice(ending);
             lower.make_ascii_lowercase();
             if let Some(&language) = tables.endings.get(&*lower) {
-                return Some(Kind::Code(language));
+                let unclear = matches!(&*lower, b"h" | b"ts");
+                return Some(if unclear { Kind::Unclear(language) } else { Kind::Code(language) });
             }
         }
         return tables.names.get(file).map(|&l| Kind::Code(l));
@@ -150,8 +153,41 @@ pub fn by_name(file: &[u8]) -> Option<Kind> {
     Some(tables.names.get(file).map_or(Kind::MaybeScript, |&l| Kind::Code(l)))
 }
 
+/// The language of a file, or `None` if it is no code.
+pub fn find(kind: Kind, text: &[u8]) -> Option<Language> {
+    match kind {
+        Kind::Code(language) => Some(language),
+        // Qt keeps translations in XML files with the ending of TypeScript.
+        Kind::Unclear(_) if text.trim_ascii_start().starts_with(b"<") => None,
+        Kind::Unclear(language) if name(language) == "C" && is_cpp(text) => by_title("C++"),
+        Kind::Unclear(language) => Some(language),
+        Kind::MaybeScript => by_first_line(text),
+    }
+}
+
+/// Whether a header has something that C does not know.
+fn is_cpp(text: &[u8]) -> bool {
+    let has = |word: &[u8]| memchr::memmem::find(text, word).is_some();
+    let words: [&[u8]; 8] = [
+        b"std::",
+        b"\nnamespace ",
+        b"\nclass ",
+        b"\ntemplate <",
+        b"\ntemplate<",
+        b"public:\n",
+        b"\nconstexpr ",
+        b"\nusing ",
+    ];
+    // Headers for both languages have parts that C does not see.
+    words.into_iter().any(has) && !has(b"__cplusplus")
+}
+
+fn by_title(title: &str) -> Option<Language> {
+    LANGUAGES.iter().position(|language| language.0 == title).map(|at| at as Language)
+}
+
 /// The language of a script from its start, such as `#!/usr/bin/env python3`.
-pub fn by_content(text: &[u8]) -> Option<Language> {
+fn by_first_line(text: &[u8]) -> Option<Language> {
     let line = text.strip_prefix(b"#!")?;
     let line = &line[..memchr::memchr(b'\n', line).unwrap_or(line.len()).min(200)];
     let line = std::str::from_utf8(line).ok()?;
@@ -162,7 +198,7 @@ pub fn by_content(text: &[u8]) -> Option<Language> {
     }
     let program = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
     let (_, language) = INTERPRETERS.iter().find(|(name, _)| *name == program)?;
-    LANGUAGES.iter().position(|l| l.0 == *language).map(|i| i as Language)
+    by_title(language)
 }
 
 pub fn is_foreign_folder(name: &[u8]) -> bool {
@@ -176,7 +212,9 @@ pub fn is_generated(file: &[u8]) -> bool {
 /// Changes when these rules change, so that saved results are not reused.
 pub fn fingerprint() -> u64 {
     use std::hash::BuildHasher;
-    let rules = (LANGUAGES, INTERPRETERS, FOREIGN_FOLDERS, GENERATED);
+    // Count up when `find` changes.
+    const FIND: u32 = 2;
+    let rules = (LANGUAGES, INTERPRETERS, FOREIGN_FOLDERS, GENERATED, FIND);
     foldhash::quality::FixedState::default().hash_one(rules)
 }
 
@@ -196,7 +234,7 @@ mod tests {
             (".rs", None),
         ] {
             let found = by_name(file.as_bytes()).map(|kind| match kind {
-                Kind::Code(language) => name(language),
+                Kind::Code(language) | Kind::Unclear(language) => name(language),
                 Kind::MaybeScript => "script",
             });
             assert_eq!(found, language, "{file}");
@@ -214,7 +252,23 @@ mod tests {
             ("#!", None),
             ("MIT License", None),
         ] {
-            assert_eq!(by_content(text.as_bytes()).map(name), language, "{text}");
+            assert_eq!(find(Kind::MaybeScript, text.as_bytes()).map(name), language, "{text}");
+        }
+    }
+
+    #[test]
+    fn content_tells_languages_with_the_same_ending() {
+        for (file, text, language) in [
+            ("a.ts", "export const a = 1;\n", Some("TypeScript")),
+            ("bitcoin_de.ts", "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n", None),
+            ("bitcoin_en.ts", "\n<TS language=\"en\">", None),
+            ("a.h", "#include <stdint.h>\nstruct a { int b; };\n", Some("C")),
+            ("a.h", "#pragma once\nnamespace a {\n}\n", Some("C++")),
+            ("a.h", "#include <string>\nstd::string a();\n", Some("C++")),
+            ("a.h", "#ifdef __cplusplus\nnamespace a {\n#endif\nint b();\n", Some("C")),
+        ] {
+            let kind = by_name(file.as_bytes()).unwrap();
+            assert_eq!(find(kind, text.as_bytes()).map(name), language, "{text}");
         }
     }
 

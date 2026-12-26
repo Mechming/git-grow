@@ -375,6 +375,21 @@ mod tests {
     }
 
     #[test]
+    fn a_new_language_does_not_change_all_lines() {
+        let mut example = Example::new();
+        let header = |more: &str| format!("{}{more}", lines(20));
+        example.write("a.h", &header("int b;\n"));
+        example.commit("Start");
+        example.write("a.h", &header("std::string b;\n"));
+        example.commit("Use a class");
+        let data = example.read(&[]);
+        assert_eq!(files(&data), [("a.h".to_owned(), "C++", 21)]);
+        assert_eq!(commits(&data), [(1, 1, "Use a class"), (21, 0, "Start")]);
+        // C first and then C++.
+        assert_eq!(growth(&data), [[21, 0], [0, 21]]);
+    }
+
+    #[test]
     fn saved_results_continue_like_a_new_start() {
         let mut example = Example::new();
         for round in 1..=300 {

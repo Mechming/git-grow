@@ -90,10 +90,10 @@ impl<'r> Worker<'r> {
             let known = self.rules.counted.get(&short).copied();
             let (language, lines) = match (known, kind) {
                 (Some((_, lines)), Kind::Code(language)) => (language, lines),
-                (Some(known), Kind::MaybeScript) => known,
+                (Some(known), _) => known,
                 (None, kind) => {
                     let text = self.reader.read_text(&id)?;
-                    let Some(language) = language_of(kind, &text) else { continue };
+                    let Some(language) = languages::find(kind, &text) else { continue };
                     (language, count_lines(&text))
                 }
             };
@@ -128,7 +128,7 @@ impl<'r> Worker<'r> {
     fn load(&mut self, side: Option<(ObjectId, Kind)>) -> Result<Option<(Language, Object)>> {
         let Some((id, kind)) = side else { return Ok(None) };
         let text = self.reader.read_text(&id)?;
-        Ok(language_of(kind, &text).map(|language| (language, text)))
+        Ok(languages::find(kind, &text).map(|language| (language, text)))
     }
 
     pub fn compare(&mut self, tasks: &[Task]) -> Result<Vec<Lines>> {
@@ -138,9 +138,16 @@ impl<'r> Worker<'r> {
             let (new, old) = (self.load(task.new)?, self.load(task.old)?);
             let mut lines = Lines::new(task.commit);
             match (&old, &new) {
-                (Some((was, old)), Some((is, new))) if was == is && !task.only_growth => {
-                    (lines.added, lines.removed) = self.differ.changes(old, new);
-                    lines.growth.add(*is, i64::from(lines.added) - i64::from(lines.removed));
+                (Some((was, old)), Some((is, new))) if !task.only_growth => {
+                    let (added, removed) = self.differ.changes(old, new);
+                    if was == is {
+                        lines.growth.add(*is, i64::from(added) - i64::from(removed));
+                    } else {
+                        // The language changed, but most lines are still the same.
+                        lines.growth.add(*was, -i64::from(count_lines(old)));
+                        lines.growth.add(*is, i64::from(count_lines(new)));
+                    }
+                    (lines.added, lines.removed) = (added, removed);
                 }
                 _ => {
                     if let Some((language, text)) = &new {
@@ -268,13 +275,6 @@ impl<'r> Worker<'r> {
             }
         }
         !languages::is_generated(name)
-    }
-}
-
-fn language_of(kind: Kind, text: &[u8]) -> Option<Language> {
-    match kind {
-        Kind::Code(language) => Some(language),
-        Kind::MaybeScript => languages::by_content(text),
     }
 }
 
