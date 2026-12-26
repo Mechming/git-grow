@@ -99,6 +99,12 @@ impl Source {
         self
     }
 
+    /// With the owner, if the repository has a known website.
+    pub fn full_name(&self) -> &str {
+        let path = self.web.as_deref().and_then(|web| web.splitn(4, '/').nth(3));
+        path.map_or(&self.name, |path| path.trim_end_matches("/commit/").trim_end_matches("/-"))
+    }
+
     pub fn tip(&self) -> Result<ObjectId> {
         let repo = self.repo.to_thread_local();
         let unknown = |_| match self.revision.as_str() {
@@ -219,7 +225,7 @@ pub fn cache_folder() -> PathBuf {
         .or_else(|| folder("LOCALAPPDATA"))
         .or_else(|| folder("HOME").map(|home| home.join(".cache")))
         .unwrap_or_else(std::env::temp_dir)
-        .join("repo-stats")
+        .join("git-grow")
 }
 
 /// The start of links to commits for remotes with a known website. Leaves out

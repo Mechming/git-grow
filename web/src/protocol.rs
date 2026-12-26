@@ -1,8 +1,8 @@
 //! Version 2 of the protocol that Git uses to download a repository:
 //! https://git-scm.com/docs/protocol-v2
 
+use git_grow_core::model::Result;
 use gix_hash::ObjectId;
-use repo_stats_core::model::Result;
 
 /// Files above this size are hardly ever written by hand.
 const LARGEST_FILE: &str = "1m";
@@ -13,7 +13,7 @@ fn line(text: &str) -> String {
 
 /// Asks for the main branch.
 pub fn refs_request() -> Vec<u8> {
-    let head = line("command=ls-refs\n") + &line("agent=repo-stats\n") + "0001";
+    let head = line("command=ls-refs\n") + &line("agent=git-grow\n") + "0001";
     (head + &line("symrefs\n") + &line("ref-prefix HEAD\n") + "0000").into()
 }
 
@@ -36,7 +36,7 @@ pub fn read_refs(answer: &[u8]) -> Result<(ObjectId, String)> {
 
 /// Asks for all objects of a commit and its history, or for a part of it.
 pub fn fetch_request(tip: ObjectId, depth: u32) -> Vec<u8> {
-    let mut request = line("command=fetch") + &line("agent=repo-stats") + "0001";
+    let mut request = line("command=fetch") + &line("agent=git-grow") + "0001";
     request += &line("ofs-delta");
     request += &line(&format!("filter blob:limit={LARGEST_FILE}"));
     if depth > 0 {

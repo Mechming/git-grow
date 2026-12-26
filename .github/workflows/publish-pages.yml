@@ -32,9 +32,11 @@ jobs:
           persist-credentials: false
       # First, because it explains how to switch on Pages.
       - uses: actions/configure-pages@v6
-      - uses: Mechming/repo-stats@v1
+      - uses: Mechming/git-grow@v1
         with:
           html: ${{ runner.temp }}/site/index.html
+          # For the README: https://OWNER.github.io/REPOSITORY/card.svg
+          svg: ${{ runner.temp }}/site
           exclude: ${{ inputs.exclude }}
       - uses: actions/upload-pages-artifact@v5
         with:

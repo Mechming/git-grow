@@ -31,20 +31,20 @@ jobs:
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
-          NAME: repo-stats-${{ matrix.name }}
+          NAME: git-grow-${{ matrix.name }}
         run: |
           rustup toolchain install --profile minimal
           rustup target add "$TARGET"
           cargo build --locked --release --target "$TARGET"
           folder="target/$TARGET/release"
-          file=repo-stats
-          if [[ -f "$folder/repo-stats.exe" ]]; then file=repo-stats.exe; fi
+          file=git-grow
+          if [[ -f "$folder/git-grow.exe" ]]; then file=git-grow.exe; fi
           # Only relative paths, because tar takes the D: of Windows for a computer.
           tar -czf "$NAME.tar.gz" -C "$folder" "$file"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
-          path: repo-stats-*.tar.gz
+          path: git-grow-*.tar.gz
 
   release:
     needs: build
@@ -52,12 +52,18 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # Proves where the files were built.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: files
           merge-multiple: true
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: files/*
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

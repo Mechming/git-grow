@@ -2,17 +2,23 @@
 members = ["core", "web"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 
 [workspace.lints.clippy]
 all = "warn"
 
 [package]
-name = "repo-stats"
+name = "git-grow"
 version.workspace = true
 edition.workspace = true
-description = "Shows how the code of a Git repository grew, in the terminal"
+description = "Watch the code of any Git repository grow: lines by language, every commit, in the terminal"
+license = "MIT"
+repository = "https://github.com/Mechming/git-grow"
+homepage = "https://mechming.github.io/git-grow/"
+readme = "README.md"
+keywords = ["git", "statistics", "loc", "tui", "visualization"]
+categories = ["command-line-utilities", "development-tools", "visualization"]
 publish = false
 
 [dependencies]
@@ -25,7 +31,7 @@ memmap2 = "0.9"
 mimalloc = "3.7.3"
 postcard = { version = "1", features = ["use-std"] }
 ratatui = "0.30"
-repo-stats-core = { path = "core" }
+git-grow-core = { path = "core" }
 rustc-hash = "2.1"
 serde = { version = "1", features = ["derive"] }
 

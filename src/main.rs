@@ -9,9 +9,9 @@ mod testing;
 mod ui;
 
 use clap::Parser;
+use git_grow_core::data::{Data, full, plural};
+use git_grow_core::{data, model};
 use model::Result;
-use repo_stats_core::data::{Data, full, plural};
-use repo_stats_core::{data, model};
 use source::{News, Source};
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -42,7 +42,7 @@ struct Options {
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
-    /// Write a picture for light and one for dark pages into a folder
+    /// Write light.svg, dark.svg and card.svg into a folder
     #[arg(long, value_name = "FOLDER")]
     svg: Option<PathBuf>,
     /// Print the statistics as JSON
@@ -63,7 +63,7 @@ fn main() -> ExitCode {
     match run(Options::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("repo-stats: {message}");
+            eprintln!("git-grow: {message}");
             ExitCode::FAILURE
         }
     }
@@ -81,7 +81,7 @@ fn run(options: Options) -> Result<()> {
 
     let data = read(&source, !options.no_fetch)?;
     if data.files.is_empty() && data.steps.iter().all(|step| step.sizes == [0; data::GROUPS]) {
-        return Err("There is no code in this repository that repo-stats knows.".into());
+        return Err("There is no code in this repository that git-grow knows.".into());
     }
     if let Some(folder) = &options.svg {
         page::write_pictures(&data, &source, folder)?;

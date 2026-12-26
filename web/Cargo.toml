@@ -1,5 +1,5 @@
 [package]
-name = "repo-stats-web"
+name = "git-grow-web"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 gix-hash = "0.29"
-repo-stats-core = { path = "../core" }
+git-grow-core = { path = "../core" }
 rustc-hash = "2.1"
 
 [lints]

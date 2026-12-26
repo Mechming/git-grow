@@ -8,14 +8,14 @@
 
 use crate::queue::Queue;
 use crossbeam_channel::{Receiver, Sender, unbounded};
+use git_grow_core::compare::{Lines, Rules, Task, Uncounted, Worker};
+use git_grow_core::history::History;
+use git_grow_core::languages;
+use git_grow_core::marks::Marks;
+use git_grow_core::model::{Commit, File, Id, Progress, Raw, Result, Stats, problem};
+use git_grow_core::packs::{Bytes, Loose, Packs, Reader};
+use git_grow_core::window::{self, Window};
 use gix::{ObjectId, Repository, ThreadSafeRepository, oid};
-use repo_stats_core::compare::{Lines, Rules, Task, Uncounted, Worker};
-use repo_stats_core::history::History;
-use repo_stats_core::languages;
-use repo_stats_core::marks::Marks;
-use repo_stats_core::model::{Commit, File, Id, Progress, Raw, Result, Stats, problem};
-use repo_stats_core::packs::{Bytes, Loose, Packs, Reader};
-use repo_stats_core::window::{self, Window};
 use rustc_hash::FxHashMap;
 use std::collections::VecDeque;
 use std::hash::BuildHasher;
@@ -304,10 +304,10 @@ fn send_files(files: Vec<Uncounted>, queue: &Queue<Job>) {
 mod tests {
     use crate::data::Data;
     use crate::testing::{Example, lines};
-    use repo_stats_core::languages;
+    use git_grow_core::languages;
 
     fn files(data: &Data) -> Vec<(String, &'static str, u32)> {
-        let file = |f: &repo_stats_core::model::File| {
+        let file = |f: &git_grow_core::model::File| {
             (f.path.to_string(), languages::name(f.language), f.lines)
         };
         let mut files: Vec<_> = data.files.iter().map(file).collect();

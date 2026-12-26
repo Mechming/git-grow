@@ -79,7 +79,90 @@ pub fn draw(data: &Data, name: &str, theme: Theme) -> String {
     out
 }
 
-fn escape(text: &str) -> String {
+/// A small picture with its own background, to share and to put into a README.
+/// It has the size that websites show for links.
+pub fn draw_card(data: &Data, name: &str) -> String {
+    const WIDTH: i64 = 1200;
+    const HEIGHT: i64 = 630;
+    let mut out = String::new();
+    let (first, last) = data.span().unwrap_or_default();
+    let span = (first - first.rem_euclid(DAY), last - last.rem_euclid(DAY) + DAY);
+    let title = format!("{}: {} lines of code", escape(name), full(data.total()));
+    let _ = write!(
+        out,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {WIDTH} {HEIGHT}\" \
+         width=\"{WIDTH}\" height=\"{HEIGHT}\" role=\"img\" aria-label=\"{title}\">\
+         <title>{title}</title><style>\
+         text{{font-family:system-ui,-apple-system,'Segoe UI','DejaVu Sans',sans-serif}}\
+         </style><defs><clipPath id=\"c\"><rect width=\"{WIDTH}\" height=\"{HEIGHT}\" rx=\"24\"/>\
+         </clipPath><linearGradient id=\"f\" x2=\"0\" y2=\"1\"><stop offset=\".6\" stop-color=\"#0e0f12\"/>\
+         <stop offset=\"1\" stop-color=\"#0e0f12\" stop-opacity=\"0\"/></linearGradient></defs>\
+         <g clip-path=\"url(#c)\"><rect width=\"{WIDTH}\" height=\"{HEIGHT}\" fill=\"#0e0f12\"/>"
+    );
+    let sky = Place { left: 0, top: 150, right: WIDTH, bottom: HEIGHT };
+    draw_dots(&mut out, data, &DARK, span, sky, 1.3);
+    let most = data.steps.iter().map(|step| step.sizes.iter().sum::<i64>()).max().unwrap_or(0);
+    let growth = Place { left: 0, top: 350, right: WIDTH, bottom: HEIGHT };
+    draw_areas(&mut out, data, &DARK, span, growth, most.max(1));
+    // The words stay readable on top of the dots.
+    let _ = write!(out, "<rect width=\"{WIDTH}\" height=\"400\" fill=\"url(#f)\"/>");
+
+    let (owner, short_name) = name.rsplit_once('/').unwrap_or(("", name));
+    let mut y = 104;
+    let mut line = |x: i64, y: i64, size: i64, color: &str, bold: bool, words: &str| {
+        let weight = if bold { 700 } else { 400 };
+        let _ = write!(
+            out,
+            "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" font-weight=\"{weight}\" \
+             fill=\"{color}\">{}</text>",
+            escape(words)
+        );
+    };
+    if !owner.is_empty() {
+        line(64, 82, 34, DARK.soft, false, owner);
+        y = 162;
+    }
+    // Long names get smaller letters, so that they fit.
+    let size = (1900 / short_name.chars().count().max(1) as i64).clamp(36, 84);
+    line(60, y, size, DARK.ink, true, short_name);
+    let since = date(first).year();
+    let numbers = format!(
+        "{} lines of code, {} commits since {since}",
+        full(data.total()),
+        full(data.work().count() as i64)
+    );
+    line(64, y + 58, 32, DARK.ink, false, &numbers);
+    let sizes = data.steps.last().map(|step| step.sizes).unwrap_or_default();
+    let total = data.total().max(1);
+    let mut x = 64;
+    let mut squares = String::new();
+    for (group, language) in data.groups() {
+        let part = sizes[group] * 100 / total;
+        if part == 0 {
+            continue;
+        }
+        let words = format!("{language} {part}%");
+        let color = DARK.groups[group];
+        let _ = write!(
+            squares,
+            "<rect x=\"{x}\" y=\"{}\" width=\"18\" height=\"18\" rx=\"5\" fill=\"{color}\"/>",
+            y + 86
+        );
+        line(x + 28, y + 103, 24, DARK.soft, false, &words);
+        x += 64 + words.chars().count() as i64 * 13;
+    }
+    out.push_str(&squares);
+    let _ = writeln!(
+        out,
+        "<text x=\"1136\" y=\"82\" font-size=\"28\" font-weight=\"600\" text-anchor=\"end\" \
+         fill=\"{}\">git-grow</text></g></svg>",
+        DARK.soft
+    );
+    out
+}
+
+/// Text for HTML and SVG.
+pub fn escape(text: &str) -> String {
     let text = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     text.replace('"', "&quot;")
 }
@@ -144,6 +227,48 @@ fn draw_times(out: &mut String, from: i64, to: i64, y: i64) {
     }
 }
 
+/// The corners of a chart.
+#[derive(Clone, Copy)]
+struct Place {
+    left: i64,
+    top: i64,
+    right: i64,
+    bottom: i64,
+}
+
+/// The size of every language over time. `most` is the value at the upper edge.
+fn draw_areas(
+    out: &mut String,
+    data: &Data,
+    colors: &Colors,
+    (from, to): (i64, i64),
+    place: Place,
+    most: i64,
+) {
+    let Place { left, top, right, bottom } = place;
+    let y = |value: i64| bottom as f64 - value as f64 / most as f64 * (bottom - top) as f64;
+    // Every language covers everything below it, so the largest sum comes first.
+    for group in (0..GROUPS).rev() {
+        if data.steps.iter().all(|step| step.sizes[group] == 0) {
+            continue;
+        }
+        let _ = write!(out, "<path fill=\"{}\" d=\"M{left} {bottom}", colors.groups[group]);
+        let mut level = String::new();
+        for column in 0..right - left {
+            let time = from + (to - from) * (column + 1) / (right - left) - 1;
+            let at = data.steps.partition_point(|step| step.time <= time);
+            let size =
+                at.checked_sub(1).map_or(0, |at| data.steps[at].sizes[..=group].iter().sum());
+            let next = format!("{:.1}", y(size));
+            if next != level {
+                let _ = write!(out, "H{}V{next}", left + column);
+                level = next;
+            }
+        }
+        let _ = write!(out, "H{right}V{bottom}z\"/>");
+    }
+}
+
 fn draw_growth(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i64) {
     const TOP: i64 = 126;
     const BOTTOM: i64 = 366;
@@ -170,39 +295,23 @@ fn draw_growth(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i6
     for value in (0..=top).step_by(step as usize) {
         grid(out, y(value).round() as i64, &short(value));
     }
-    // Every language covers everything below it, so the largest sum comes first.
     out.push_str("<g class=\"r\">");
-    for group in (0..GROUPS).rev() {
-        if data.steps.iter().all(|step| step.sizes[group] == 0) {
-            continue;
-        }
-        let _ = write!(out, "<path fill=\"{}\" d=\"M{LEFT} {BOTTOM}", colors.groups[group]);
-        let mut level = String::new();
-        for column in 0..PLOT {
-            let time = from + (to - from) * (column + 1) / PLOT - 1;
-            let at = data.steps.partition_point(|step| step.time <= time);
-            let size =
-                at.checked_sub(1).map_or(0, |at| data.steps[at].sizes[..=group].iter().sum());
-            let next = format!("{:.1}", y(size));
-            if next != level {
-                let _ = write!(out, "H{}V{next}", LEFT + column);
-                level = next;
-            }
-        }
-        let _ = write!(out, "H{WIDTH}V{BOTTOM}z\"/>");
-    }
+    let place = Place { left: LEFT, top: TOP, right: WIDTH, bottom: BOTTOM };
+    draw_areas(out, data, colors, (from, to), place, top);
     out.push_str("</g>");
     draw_times(out, from, to, BOTTOM + 20);
 }
 
-fn draw_commits(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i64) {
-    const TOP: i64 = 446;
-    const BOTTOM: i64 = 716;
-    text(out, 0, 426, HEADING, "Every commit");
-    text(out, 122, 426, "", "by date and time of day, larger commits have larger dots");
-    for hour in [0, 6, 12, 18, 24] {
-        grid(out, TOP + hour * (BOTTOM - TOP) / 24, &format!("{hour}:00"));
-    }
+/// All commits by date and time of day.
+fn draw_dots(
+    out: &mut String,
+    data: &Data,
+    colors: &Colors,
+    (from, to): (i64, i64),
+    place: Place,
+    scale: f64,
+) {
+    let Place { left, top, right, bottom } = place;
     let count = data.work().count() as f64;
     let crowd = (30.0 / count.sqrt()).clamp(0.45, 1.0);
     let strength = (16.0 / count.sqrt()).clamp(0.3, 0.8);
@@ -212,13 +321,14 @@ fn draw_commits(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i
     let mut paths: FxHashMap<(usize, u32, usize), String> = FxHashMap::default();
     for (at, commit) in data.work().enumerate() {
         let lines = f64::from(commit.added) + f64::from(commit.removed);
-        let size = (2.6 + lines.sqrt() * 0.84 * crowd).min(56.0);
+        let size = (2.6 + lines.sqrt() * 0.84 * crowd).min(56.0) * scale;
         let size = if size < 12.0 { size.round() } else { (size / 4.0).round() * 4.0 } as u32;
         let most = commit.growth.iter().max_by_key(|(_, lines)| lines.unsigned_abs());
         let group = most.map_or(GROUPS - 1, |(language, _)| data.group(*language));
-        let x = LEFT as f64 + (commit.authored - from) as f64 / (to - from) as f64 * PLOT as f64;
+        let x = left as f64
+            + (commit.authored - from) as f64 / (to - from) as f64 * (right - left) as f64;
         let day = commit.authored.rem_euclid(DAY) as f64 / DAY as f64;
-        let y = TOP as f64 + day * (BOTTOM - TOP) as f64;
+        let y = top as f64 + day * (bottom - top) as f64;
         let path = paths.entry((group, size, at % LAYERS)).or_default();
         let _ = write!(path, "M{x:.0} {y:.0}h0");
     }
@@ -227,7 +337,7 @@ fn draw_commits(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i
     paths.sort_unstable_by_key(|((group, size, layer), _)| (u32::MAX - size, *group, *layer));
     let _ = write!(
         out,
-        "<g class=\"r\" fill=\"none\" stroke-linecap=\"round\" style=\"mix-blend-mode:{}\">",
+        "<g fill=\"none\" stroke-linecap=\"round\" style=\"mix-blend-mode:{}\">",
         colors.blend
     );
     for ((group, size, _), path) in paths {
@@ -239,6 +349,20 @@ fn draw_commits(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i
             colors.groups[group], colors.blend
         );
     }
+    out.push_str("</g>");
+}
+
+fn draw_commits(out: &mut String, data: &Data, colors: &Colors, from: i64, to: i64) {
+    const TOP: i64 = 446;
+    const BOTTOM: i64 = 716;
+    text(out, 0, 426, HEADING, "Every commit");
+    text(out, 122, 426, "", "by date and time of day, larger commits have larger dots");
+    for hour in [0, 6, 12, 18, 24] {
+        grid(out, TOP + hour * (BOTTOM - TOP) / 24, &format!("{hour}:00"));
+    }
+    let place = Place { left: LEFT, top: TOP, right: WIDTH, bottom: BOTTOM };
+    out.push_str("<g class=\"r\">");
+    draw_dots(out, data, colors, (from, to), place, 1.0);
     out.push_str("</g>");
     draw_times(out, from, to, BOTTOM + 20);
 }
@@ -321,5 +445,7 @@ mod tests {
         let picture = draw(&Data::default(), "a<b>&\"c\"", Theme::Light);
         assert!(picture.contains("a&lt;b&gt;&amp;&quot;c&quot;: 0 lines of code"));
         assert!(!picture.contains("NaN") && !picture.contains("inf"));
+        let card = draw_card(&Data::default(), "a/<b>");
+        assert!(card.contains("&lt;b&gt;") && !card.contains("NaN") && !card.contains("inf"));
     }
 }

@@ -15,17 +15,19 @@ const LABELS: u16 = 6;
 impl App {
     pub(super) fn press_growth(&mut self, key: KeyCode) {
         let (from, to) = (self.summary.from, self.summary.to);
-        // The next change of the size in this direction.
+        // The next change of the size in this direction, but at least a column
+        // of the chart further. Long histories have many changes in each one.
         let now = self.time.unwrap_or(to);
+        let column = (to - from) / i64::from(self.columns.max(1));
         let steps = &self.data.steps;
         match key {
             KeyCode::Left => {
-                let at = steps.partition_point(|step| step.time < now);
+                let at = steps.partition_point(|step| step.time <= now - column.max(1));
                 let time = at.checked_sub(1).map(|at| steps[at].time);
                 self.time = Some(time.unwrap_or(now).max(from));
             }
             KeyCode::Right => {
-                let at = steps.partition_point(|step| step.time <= now);
+                let at = steps.partition_point(|step| step.time < now + column.max(1));
                 self.time = steps.get(at).map(|step| step.time);
             }
             KeyCode::Home => self.time = Some(from),
@@ -43,6 +45,7 @@ impl App {
             width: area.width - LABELS,
             height: area.height - 3 - below,
         };
+        self.columns = plot.width;
         self.draw_sizes(buffer, plot);
         self.draw_times(buffer, Rect { y: plot.bottom(), height: 1, ..plot });
         if below > 0 {

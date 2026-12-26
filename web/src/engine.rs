@@ -1,13 +1,13 @@
 //! Reads a history with a single thread.
 
+use git_grow_core::compare::{Rules, Worker};
+use git_grow_core::data::Data;
+use git_grow_core::history::History;
+use git_grow_core::marks::Marks;
+use git_grow_core::model::{Progress, Result};
+use git_grow_core::packs::{Loose, Packs, Reader};
+use git_grow_core::window::{self, Window};
 use gix_hash::{Kind, ObjectId, oid};
-use repo_stats_core::compare::{Rules, Worker};
-use repo_stats_core::data::Data;
-use repo_stats_core::history::History;
-use repo_stats_core::marks::Marks;
-use repo_stats_core::model::{Progress, Result};
-use repo_stats_core::packs::{Loose, Packs, Reader};
-use repo_stats_core::window::{self, Window};
 use rustc_hash::FxHashMap;
 
 pub struct Repository {

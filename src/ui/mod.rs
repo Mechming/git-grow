@@ -99,6 +99,8 @@ pub struct App {
     range: usize,
     summary: Summary,
     time: Option<i64>,
+    /// Width of the chart in Growth.
+    columns: u16,
     commits: commits::State,
     files: files::State,
     help: bool,
@@ -154,6 +156,7 @@ impl App {
             range: 0,
             summary: Summary::default(),
             time: None,
+            columns: 0,
             commits: commits::State::default(),
             files: files::State::default(),
             help: false,
@@ -408,7 +411,7 @@ impl App {
             let text = if self.failed { "" } else { "Reading the history …" };
             write(buffer, content, content.x, content.y, text, style(SOFT));
         } else if self.data.complete && self.data.groups().is_empty() {
-            let text = "There is no code in this repository that repo-stats knows.";
+            let text = "There is no code in this repository that git-grow knows.";
             write(buffer, content, content.x, content.y, text, style(SOFT));
         } else {
             match self.view {

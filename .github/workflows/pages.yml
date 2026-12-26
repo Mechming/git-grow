@@ -1,4 +1,4 @@
-# Tests everything and publishes the website.
+# Publishes the website.
 name: Website
 
 on:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install Rust
         run: |
-          rustup toolchain install --profile minimal --component clippy,rustfmt
+          rustup toolchain install --profile minimal
           rustup target add wasm32-unknown-unknown
       - uses: actions/cache@v6
         with:
@@ -32,17 +32,10 @@ jobs:
             ~/.cargo/registry
             target
           key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-      - name: Check
-        run: |
-          cargo fmt --all --check
-          cargo clippy --locked --workspace --all-targets -- --deny warnings
-          cargo test --locked --workspace
-      - name: Build
-        run: |
-          cargo build --locked --release
-          sh site/build.sh dist
-      - name: Calculate the examples
-        run: node gallery/build.mjs target/release/repo-stats dist/data
+      - name: Build the program
+        run: cargo build --locked --release
+      - name: Build the website with its examples
+        run: node site/build.mjs dist target/release/git-grow
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

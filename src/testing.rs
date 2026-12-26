@@ -26,7 +26,7 @@ impl Example {
     fn empty() -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let count = COUNT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("repo-stats-test-{}-{count}", std::process::id());
+        let name = format!("git-grow-test-{}-{count}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(folder.join("example")).unwrap();
         Self { folder, hours: 0 }

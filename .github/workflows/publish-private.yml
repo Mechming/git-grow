@@ -11,7 +11,7 @@ on:
         default: ""
 
 concurrency:
-  group: repo-stats
+  group: git-grow
   cancel-in-progress: true
 
 jobs:
@@ -24,27 +24,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: Mechming/repo-stats@v1
+      - uses: Mechming/git-grow@v1
         with:
-          html: ${{ runner.temp }}/repo-stats.html
+          html: ${{ runner.temp }}/git-grow.html
           svg: ${{ runner.temp }}/branch
           exclude: ${{ inputs.exclude }}
       # GitHub opens a single HTML file directly in the browser.
       - id: page
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/repo-stats.html
+          path: ${{ runner.temp }}/git-grow.html
           archive: false
-      - name: Update the branch repo-stats
+      - name: Update the branch git-grow
         env:
           PAGE: ${{ steps.page.outputs.artifact-url }}
           FOLDER: ${{ runner.temp }}/branch
         run: |
-          mark='<!-- Written by repo-stats. Changes here get lost. -->'
+          mark='<!-- Written by git-grow. Changes here get lost. -->'
           # Never replace a branch that somebody made for something else.
-          if git fetch --quiet --depth 1 origin refs/heads/repo-stats 2>/dev/null &&
+          if git fetch --quiet --depth 1 origin refs/heads/git-grow 2>/dev/null &&
             ! git show FETCH_HEAD:README.md 2>/dev/null | grep --quiet --fixed-strings "$mark"; then
-            echo "::error::There is already another branch with the name repo-stats."
+            echo "::error::There is already another branch with the name git-grow."
             exit 1
           fi
           cat > "$FOLDER/README.md" <<END
@@ -58,7 +58,7 @@ jobs:
             <img src="light.svg" alt="Code statistics" width="960">
           </picture>
 
-          $(date --utc '+%-d %B %Y'), made with [repo-stats](https://github.com/Mechming/repo-stats). GitHub keeps the interactive version for up to 90 days, a new run makes a new one.
+          $(date --utc '+%-d %B %Y'), made with [git-grow](https://github.com/Mechming/git-grow). GitHub keeps the interactive version for up to 90 days, a new run makes a new one.
           END
           # A single commit without a history, so that the repository stays small.
           export GIT_INDEX_FILE="$RUNNER_TEMP/index"
@@ -67,8 +67,8 @@ jobs:
           export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
           git --work-tree "$FOLDER" add --all --force .
           commit=$(git commit-tree "$(git write-tree)" -m 'Update the code statistics')
-          git push --quiet --force origin "$commit:refs/heads/repo-stats"
+          git push --quiet --force origin "$commit:refs/heads/git-grow"
           {
             echo "- [Interactive statistics]($PAGE)"
-            echo "- [Pictures]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/repo-stats)"
+            echo "- [Pictures]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/git-grow)"
           } >> "$GITHUB_STEP_SUMMARY"

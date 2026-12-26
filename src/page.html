@@ -3,15 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Code statistics</title>
-<style>/*STYLE*/</style>
+<title>/*NAME*/: lines of code over time</title>
+<meta name="description" content="Lines of code by language, every commit and where the code of /*NAME*/ is now.">
+<style>/*STYLE*/
+footer { padding: 0 24px 40px; color: var(--soft); font-size: 14px; text-align: center; }</style>
 </head>
 <body>
 <main></main>
+<footer>Made with <a href="https://mechming.github.io/git-grow/">git-grow</a></footer>
 <script type="module">
 /*SCRIPT*/
 const data = /*DATA*/ null;
-document.title = `${data.name} code statistics`;
 dashboard(document.querySelector("main"), data);
 </script>
 </body>

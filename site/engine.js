@@ -51,6 +51,8 @@ export async function load(source, on) {
       step("add_object", ...give(data));
     },
     setBranch: (id, branch, ends = []) => step("set_branch", ...give(bytes([id, branch, ...ends].join("\n")))),
+    /** A picture of what was read last, as SVG. */
+    card: () => new TextDecoder().decode(step("card")),
     /** Returns the statistics as the bytes of their JSON. */
     read: (name, web) => step("read_history", ...give(bytes(`${name}\n${web}`))),
   };

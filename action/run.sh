@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs repo-stats for the checked out repository in a GitHub workflow.
+# Runs git-grow for the checked out repository in a GitHub workflow.
 set -euo pipefail
 
 if [[ -z "$HTML$SVG" ]]; then
@@ -13,19 +13,19 @@ fi
 
 # The version of the program is that of the action.
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ACTION/Cargo.toml" | head -n 1)
-name="repo-stats-$RUNNER_OS-$RUNNER_ARCH"
-folder="$RUNNER_TEMP/repo-stats-$version"
-releases=https://github.com/Mechming/repo-stats/releases/download
+name="git-grow-$RUNNER_OS-$RUNNER_ARCH"
+folder="$RUNNER_TEMP/git-grow-$version"
+releases=https://github.com/Mechming/git-grow/releases/download
 mkdir -p "$folder"
 if curl --fail --silent --show-error --location --retry 3 \
   --output "$folder/program.tar.gz" "$releases/v$version/$name.tar.gz"; then
   # Not with the whole path, because tar takes the D: of Windows for a computer.
   (cd "$folder" && tar -xzf program.tar.gz)
-  program="$folder/repo-stats"
+  program="$folder/git-grow"
 else
   echo "There is no finished program for this version and system, so it is built now."
   cargo install --quiet --locked --path "$ACTION" --root "$folder"
-  program="$folder/bin/repo-stats"
+  program="$folder/bin/git-grow"
 fi
 
 options=(--no-fetch --no-open --plain)

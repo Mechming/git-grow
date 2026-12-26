@@ -48,7 +48,7 @@ onmessage = async ({ data }) => {
     step = "read";
     tell(step, 0, 0, true);
     const json = engine.read(name, web);
-    postMessage({ json, finished: true }, [json.buffer]);
+    postMessage({ json, card: engine.card(), finished: true }, [json.buffer]);
   } catch (error) {
     // Browsers say nothing useful when a connection fails.
     const offline = error instanceof TypeError && data.url;

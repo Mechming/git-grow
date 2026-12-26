@@ -8,9 +8,11 @@ const HOSTS = ["github.com", "gitlab.com", "codeberg.org"];
 /** Above this size in KB only a part of the history is loaded. */
 const LARGE = 400_000, PART = 2000;
 
+const TITLE = "git-grow: watch the code of any Git repository grow";
+
 let worker = null, view = null;
 /** The examples. Without them everything else still works. */
-const examples = fetch("data/index.json").then(answer => answer.json()).catch(() => null);
+const examples = fetch("examples.json").then(answer => answer.json()).catch(() => null);
 
 // ------------------------------------------------------------- addresses
 
@@ -20,8 +22,8 @@ function parse(text) {
   let [host, ...path] = text.split("/").filter(Boolean);
   host = host?.replace(/^www\./, "");
   if (!HOSTS.includes(host)) {
-    // Without a known host it has to be the short form for GitHub.
-    if (path.length !== 1) return null;
+    // Otherwise it starts with a user of GitHub, whose names have no dots.
+    if (!host || host.includes(".")) return null;
     [host, path] = ["github.com", [host, ...path]];
   }
   // Links into a repository work as well.
@@ -31,7 +33,8 @@ function parse(text) {
   path = path.map(part => part.replace(/\.git$/, ""));
   return path.length >= 2 && path.every(part => /^[\w.-]+$/.test(part) && !/^\.+$/.test(part)) ? { host, path: path.join("/") } : null;
 }
-const hash = ({ host, path }) => (host === "github.com" ? "" : `${host}/`) + path;
+/** The address of a repository on this website. */
+const address = ({ host, path }) => new URL((host === "github.com" ? "" : `${host}/`) + path, document.baseURI).href;
 
 // ----------------------------------------------------------------- views
 
@@ -45,7 +48,7 @@ function home(problem = "") {
   $("home").hidden = false;
   $("result").hidden = true;
   $("problem").textContent = problem;
-  document.title = "repo-stats";
+  document.title = TITLE;
 }
 function status(text, part) {
   $("status").querySelector("p").textContent = text;
@@ -61,7 +64,8 @@ function waitFor(name) {
   $("status").classList.remove("small");
   $("status").querySelector("h1").textContent = name;
   $("note").replaceChildren();
-  document.title = `${name} | repo-stats`;
+  $("share").replaceChildren();
+  document.title = `${name} | git-grow`;
   status("Connecting");
   scrollTo(0, 0);
 }
@@ -93,8 +97,12 @@ function work(job, folder) {
     } else if (data.step) {
       status(...STEPS[data.step](data.done, data.all));
     } else if (data.json) {
-      show(JSON.parse(new TextDecoder().decode(data.json)), Boolean(data.finished));
-      if (data.finished) stopWorker();
+      const statistics = JSON.parse(new TextDecoder().decode(data.json));
+      show(statistics, Boolean(data.finished));
+      if (data.finished) {
+        stopWorker();
+        share(statistics.name, job.link, async () => data.card);
+      }
     } else if (data.failed) {
       fail(data.failed);
     }
@@ -107,27 +115,69 @@ function stopWorker() {
   worker = null;
 }
 function fail(message) {
-  history.replaceState(null, "", location.pathname);
+  opened++;
+  history.replaceState(null, "", document.baseURI);
   home(message);
+}
+
+/** The menu to share the statistics. A folder of the user has no link. */
+function share(name, link, card) {
+  const button = (text, act) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { button.textContent = await act(); } catch { button.textContent = "That did not work"; }
+      setTimeout(() => { button.textContent = text; button.disabled = false; }, 1800);
+    });
+    return button;
+  };
+  const buttons = [button("Save picture", async () => {
+    const save = document.createElement("a");
+    save.href = URL.createObjectURL(await picture(await card()));
+    save.download = `${name.replaceAll("/", "-")}.png`;
+    save.click();
+    setTimeout(() => URL.revokeObjectURL(save.href), 10_000);
+    return "Saved";
+  })];
+  if (link) buttons.unshift(button("Copy link", async () => { await navigator.clipboard.writeText(link); return "Copied"; }));
+  $("share").replaceChildren(...buttons);
+}
+
+/** An SVG as PNG, which every website accepts. */
+async function picture(svg) {
+  const image = new Image(1200, 630);
+  image.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  await image.decode();
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 630 });
+  const context = canvas.getContext("2d");
+  // Without this the round corners would be black in some programs.
+  context.fillStyle = "#0e0f12";
+  context.fillRect(0, 0, 1200, 630);
+  context.drawImage(image, 0, 0);
+  URL.revokeObjectURL(image.src);
+  return new Promise(done => canvas.toBlob(done, "image/png"));
 }
 
 // ---------------------------------------------------------- repositories
 
+/** Counts what is opened, because answers can come after the next one. */
+let opened = 0;
+
 async function openRemote(place, fresh = false) {
-  const { host, path } = place;
+  const { host, path } = place, turn = ++opened, over = () => turn !== opened;
   waitFor(path);
-  const here = location.hash;
   const known = host === "github.com" && !fresh ? (await examples)?.repositories : null;
-  if (location.hash !== here) return;
+  if (over()) return;
   const ready = known?.find(entry => entry.name.toLowerCase() === path.toLowerCase());
   if (ready) {
     try {
-      const data = await (await fetch(`data/${ready.file}`)).json();
-      if (location.hash !== here) return;
+      const data = await (await fetch(`${ready.name}/data.json`)).json();
+      if (over()) return;
       show(data, true);
-      const again = Object.assign(document.createElement("a"), { href: here, textContent: "Read it again now" });
-      again.addEventListener("click", event => { event.preventDefault(); openRemote(place, true); });
-      $("note").append(`Calculated on ${ready.date}. `, again);
+      share(ready.name, address(place), async () => (await fetch(`${ready.name}/card.svg`)).text());
+      const again = Object.assign(document.createElement("button"), { type: "button", textContent: "Read it again now" });
+      again.addEventListener("click", () => openRemote(place, true));
+      $("note").replaceChildren(`Calculated on ${ready.date}. `, again);
       return;
     } catch { /* The live way still works. */ }
   }
@@ -136,7 +186,7 @@ async function openRemote(place, fresh = false) {
     // Only to be helpful: without an answer the download starts anyway.
     try {
       const answer = await fetch(`https://api.github.com/repos/${path}`);
-      if (location.hash !== here) return;
+      if (over()) return;
       if (answer.status === 404) return fail(`There is no public repository ${path} on GitHub.`);
       const about = await answer.json();
       name = about.full_name ?? path;
@@ -145,10 +195,10 @@ async function openRemote(place, fresh = false) {
         $("note").textContent = `This repository is very large, so only its newest ${number(PART)} steps are read. Older code counts as added at the start.`;
       }
     } catch { /* See above. */ }
-    if (location.hash !== here) return;
+    if (over()) return;
   }
   const web = `https://${host}/${name}${host === "gitlab.com" ? "/-" : ""}/commit/`;
-  work({ url: `${PROXY}${host}/${name}.git`, name, web, depth });
+  work({ url: `${PROXY}${host}/${name}.git`, name, web, depth, link: address({ host, path: name }) });
 }
 
 /** Files of a folder that was dropped, chosen or listed by the browser. */
@@ -197,7 +247,8 @@ const listed = (files, prefix) => {
 };
 
 function openFolder(name, folder) {
-  history.replaceState(null, "", location.pathname);
+  opened++;
+  history.pushState(null, "", document.baseURI);
   waitFor(name);
   work({ name }, folder);
 }
@@ -245,7 +296,7 @@ addEventListener("drop", event => {
 
 /** The workflow for a repository. The README shows the same files. */
 const WORKFLOWS = {
-  pages: branch => `name: Code statistics
+  pages: branch => `name: git-grow
 
 on:
   push:
@@ -259,17 +310,17 @@ permissions:
 
 jobs:
   statistics:
-    uses: Mechming/repo-stats/.github/workflows/publish-pages.yml@v1
+    uses: Mechming/git-grow/.github/workflows/publish-pages.yml@v1
 `,
   // Once a day, because private repositories have a limited time for workflows.
-  private: branch => `name: Code statistics
+  private: branch => `name: git-grow
 
 on:
   schedule:
     - cron: "23 4 * * *"
   push:
     branches: [${branch}]
-    paths: [.github/workflows/repo-stats.yml]
+    paths: [.github/workflows/git-grow.yml]
   workflow_dispatch:
 
 permissions:
@@ -277,7 +328,7 @@ permissions:
 
 jobs:
   statistics:
-    uses: Mechming/repo-stats/.github/workflows/publish-private.yml@v1
+    uses: Mechming/git-grow/.github/workflows/publish-private.yml@v1
 `,
 };
 
@@ -297,7 +348,7 @@ function showSetup() {
       ["Add the file with the button above and commit it."],
       ["After about a minute the page is online."]]
     : [["Add the file with the button above and commit it."],
-      ["After about a minute there is a branch ", link("repo-stats", "/tree/repo-stats"), " with the charts and a link to the interactive page."]];
+      ["After about a minute there is a branch ", link("git-grow", "/tree/git-grow"), " with the charts and a link to the interactive page."]];
   $("setup-steps").replaceChildren(...steps.map(parts => {
     const item = document.createElement("li");
     item.append(...parts);
@@ -311,7 +362,7 @@ setup.addEventListener("submit", event => {
   if (!place) $("setup-problem").textContent = "Enter your repository on GitHub, such as octocat/hello-world.";
   else if (!/^[\w./-]+$/.test(branch)) $("setup-problem").textContent = "This is not the name of a branch.";
   else {
-    const file = new URLSearchParams({ filename: ".github/workflows/repo-stats.yml", value: WORKFLOWS[setup.kind.value](branch) });
+    const file = new URLSearchParams({ filename: ".github/workflows/git-grow.yml", value: WORKFLOWS[setup.kind.value](branch) });
     open(`https://github.com/${place}/new/${branch}?${file}`, "_blank", "noreferrer");
   }
 });
@@ -326,26 +377,27 @@ $("open").addEventListener("submit", event => {
     $("problem").textContent = "Enter a public repository such as github.com/BurntSushi/ripgrep. GitHub, GitLab and Codeberg work.";
     return;
   }
-  const next = `#${hash(place)}`;
-  if (next === location.hash) openRemote(place);
-  else location.hash = next;
+  history.pushState(null, "", address(place));
+  openRemote(place);
 });
 
 function route() {
+  const base = new URL(document.baseURI).pathname;
+  // Older links have the repository after a #.
   const text = decodeURIComponent(location.hash.slice(1));
-  if (!text) return home();
-  // A link to a part of the start page.
   if (text === "setup") {
     home();
     return void setup.scrollIntoView();
   }
-  const place = parse(text);
+  const path = text || decodeURIComponent(location.pathname).slice(base.length).replace(/^index\.html$/, "");
+  if (!path) return home();
+  const place = parse(path);
   if (place) openRemote(place);
-  else home("This address is not a repository.");
+  else fail("This address is not a repository.");
 }
 
 function card(entry) {
-  const link = Object.assign(document.createElement("a"), { className: "card", href: `#${entry.name}` });
+  const link = Object.assign(document.createElement("a"), { className: "card", href: `${entry.name}/` });
   const words = document.createElement("div");
   const [owner, name] = entry.name.split("/");
   const line = (tag, text) => words.append(Object.assign(document.createElement(tag), { textContent: text }));
@@ -406,7 +458,9 @@ function stars({ name, dots }) {
   $("source").textContent = `Behind the title: the commits of ${name}`;
 }
 
-addEventListener("hashchange", route);
+$("short").textContent = new URL(document.baseURI).host + new URL(document.baseURI).pathname.replace(/\/$/, "");
+$("installer").textContent = new URL("install.sh", document.baseURI).href;
+addEventListener("popstate", route);
 route();
 const found = await examples;
 if (found) {

@@ -8,12 +8,12 @@ mod engine;
 mod protocol;
 
 use engine::Repository;
+use git_grow_core::data::Data;
+use git_grow_core::model::{Result, problem};
+use git_grow_core::packs::Bytes;
+use git_grow_core::{picture, report, unpack};
 use gix_hash::ObjectId;
 use protocol::Download;
-use repo_stats_core::data::Data;
-use repo_stats_core::model::{Result, problem};
-use repo_stats_core::packs::Bytes;
-use repo_stats_core::{report, unpack};
 use std::cell::RefCell;
 
 /// What JavaScript provides.
@@ -52,6 +52,7 @@ struct State {
     download: Download,
     tip: Option<ObjectId>,
     branch: String,
+    card: String,
     /// The result of the last call.
     answer: Vec<u8>,
 }
@@ -248,8 +249,16 @@ pub unsafe extern "C" fn read_history(start: *mut u8, size: usize) -> bool {
             }
         })?;
         if data.files.is_empty() && data.commits.iter().all(|commit| commit.growth.is_empty()) {
-            return Err("There is no code in this repository that repo-stats knows.".into());
+            return Err("There is no code in this repository that git-grow knows.".into());
         }
-        json(&mut data).map(String::into_bytes)
+        let json = json(&mut data)?;
+        state.card = picture::draw_card(&data, name);
+        Ok(json.into_bytes())
     })
+}
+
+/// Answers with a picture of the last history, to share it.
+#[unsafe(no_mangle)]
+pub extern "C" fn card() -> bool {
+    step(|state| Ok(std::mem::take(&mut state.card).into_bytes()))
 }

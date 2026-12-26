@@ -1,0 +1,16 @@
+BurntSushi/ripgrep
+django/django
+redis/redis
+facebook/react
+bitcoin/bitcoin
+sveltejs/svelte
+neovim/neovim
+curl/curl
+ghostty-org/ghostty
+astral-sh/uv
+tokio-rs/tokio
+git/git
+vuejs/core
+ratatui/ratatui
+pallets/flask
+sharkdp/bat

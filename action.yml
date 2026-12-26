@@ -1,14 +1,14 @@
-name: repo-stats
-description: Shows how the code of a repository grew, as an interactive page or as pictures
+name: git-grow
+description: Lines of code over time and every commit, as an interactive page and pictures for your README. Also private.
 author: Mechming
 branding:
-  icon: bar-chart-2
+  icon: trending-up
   color: blue
 inputs:
   html:
     description: File for the interactive page
   svg:
-    description: Folder for the pictures light.svg and dark.svg
+    description: Folder for the pictures light.svg, dark.svg and card.svg
   exclude:
     description: Files to leave out, one pattern such as assets/* on each line
 runs:

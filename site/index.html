@@ -3,19 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cors.isomorphic-git.org https://api.github.com; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Watch the code of any Git repository grow: lines by language, every commit, and where the code is now.">
+<base href="{{BASE}}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://cors.isomorphic-git.org https://api.github.com; base-uri 'self'; form-action 'none'">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESCRIPTION}}">
 <meta name="color-scheme" content="light dark">
-<title>repo-stats</title>
+<link rel="canonical" href="{{ADDRESS}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="git-grow">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{DESCRIPTION}}">
+<meta property="og:url" content="{{ADDRESS}}">
+<meta property="og:image" content="{{PREVIEW}}">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="dashboard.css">
 <link rel="stylesheet" href="site.css">
 <script type="module" src="site.js"></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "git-grow", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Web", "url": "https://mechming.github.io/git-grow/", "license": "https://opensource.org/license/mit", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <nav>
-  <a href="#" class="brand"><img src="icon.svg" alt="" width="22" height="22">repo-stats</a>
-  <a href="https://github.com/Mechming/repo-stats">Source and terminal app</a>
+  <a href="./" class="brand"><img src="icon.svg" alt="" width="22" height="22">git-grow</a>
+  <div>
+    <a href="./#setup">Add to your repository</a>
+    <a href="https://github.com/Mechming/git-grow">GitHub</a>
+  </div>
 </nav>
 
 <main id="home">
@@ -30,6 +43,7 @@
       </form>
       <p id="problem" role="alert"></p>
       <p class="folder">or drop a folder from your computer here, or <button type="button" id="choose">choose one</button>. It stays on your computer.</p>
+      <p class="trick">On GitHub, replace <b>github.com</b> in any address with <b id="short"></b></p>
     </div>
     <p id="source"></p>
   </div>
@@ -56,6 +70,12 @@
       <details><summary>Show the file</summary><pre id="setup-file"></pre></details>
     </form>
   </section>
+  <section class="terminal" aria-labelledby="terminal-title">
+    <h2 id="terminal-title">Faster in the terminal</h2>
+    <p>The whole history of Django, 34,619 commits, in one second. For Linux, macOS and Windows.</p>
+    <pre><code>curl -fsSL <span id="installer"></span> | sh
+git grow</code></pre>
+  </section>
   <footer>
     <p>Browsers may not download from GitHub, GitLab or Codeberg directly. Public repositories come through the <a href="https://github.com/isomorphic-git/cors-proxy">free proxy of isomorphic-git</a>, which sees which repository you open. Files above 1 MB are left out.</p>
   </footer>
@@ -67,8 +87,8 @@
     <p></p>
     <progress max="1"></progress>
   </div>
-  <p id="note"></p>
-  <div id="statistics"></div>
+  <div id="bar"><p id="note"></p><div id="share"></div></div>
+  <div id="statistics">{{CONTENT}}</div>
 </main>
 <div id="drop" aria-hidden="true"><b>Drop the folder of a repository</b></div>
 <input type="file" id="files" webkitdirectory hidden>

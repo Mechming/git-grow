@@ -18,10 +18,13 @@ pub fn ticks(max: i64, count: usize) -> Vec<i64> {
 
 /// Horizontal lines with their values. Returns the value at the upper edge.
 pub fn grid(buffer: &mut Buffer, area: Rect, labels: u16, max: i64) -> i64 {
-    let marks = ticks(max, usize::from(area.height / 5).clamp(1, 5));
-    let top = marks[marks.len() - 1];
-    for &value in &marks[1..] {
+    // The largest value nearly reaches the edge, so that no line is wasted.
+    let top = max.max(1) + max / 25;
+    for &value in &ticks(max, usize::from(area.height / 4).clamp(1, 5))[1..] {
         let up = value as f64 / top as f64 * f64::from(area.height);
+        if value > top {
+            break;
+        }
         let y = area.bottom() - (up.round() as u16).clamp(1, area.height);
         for x in area.left()..area.right() {
             buffer[(x, y)].set_symbol("─").set_fg(RULE.into());
