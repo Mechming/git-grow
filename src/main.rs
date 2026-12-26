@@ -80,15 +80,15 @@ fn run(options: Options) -> Result<()> {
         return Err("There is no code in this repository that repo-stats knows.".into());
     }
     if options.json {
-        println!("{}", page::json(&data, &source)?);
+        print(&page::json(&data, &source)?);
     } else if let Some(to) = options.html {
         let path = page::write(&data, &source, to.as_deref())?;
-        println!("{}", path.display());
+        print(&path.to_string_lossy());
         if !options.no_open {
             source::open_in_browser(&path.to_string_lossy());
         }
     } else {
-        print_summary(&data, &source);
+        print(&summary(&data, &source));
     }
     Ok(())
 }
@@ -119,15 +119,22 @@ fn read(source: &Source, fetch: bool) -> Result<Data> {
     problem.map_or(Ok(data), Err)
 }
 
-fn print_summary(data: &Data, source: &Source) {
+fn summary(data: &Data, source: &Source) -> String {
     let sum =
         |lines: fn(&model::Commit) -> u32| data.work().map(|c| i64::from(lines(c))).sum::<i64>();
-    println!("{} on {}", source.name, source.branch);
-    println!("{} of code", plural(data.total(), "line"));
+    let mut text = format!("{} on {}\n", source.name, source.branch);
+    text += &format!("{} of code\n", plural(data.total(), "line"));
     let commits = plural(data.work().count() as i64, "commit");
-    println!("{commits}, +{} −{}", full(sum(|c| c.added)), full(sum(|c| c.removed)));
+    text += &format!("{commits}, +{} −{}\n", full(sum(|c| c.added)), full(sum(|c| c.removed)));
     let sizes = data.steps.last().map(|step| step.sizes).unwrap_or_default();
     for (group, name) in data.groups() {
-        println!("{name:>12} {:>12}", full(sizes[group]));
+        text += &format!("{name:>12} {:>12}\n", full(sizes[group]));
     }
+    text
+}
+
+/// Whoever reads this may have seen enough, for example `head`.
+fn print(text: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stdout(), "{}", text.trim_end());
 }
