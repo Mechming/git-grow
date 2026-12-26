@@ -173,9 +173,11 @@ pub fn find(kind: Kind, text: &[u8]) -> Option<Language> {
     }
 }
 
-/// Recognize Objective-C directives in files that share MATLAB's .m ending.
+/// Recognize Objective-C by lines that MATLAB, which shares the ending .m, does not have.
 fn is_objective_c(text: &[u8]) -> bool {
-    let directives: [&[u8]; 6] = [
+    let directives: [&[u8]; 8] = [
+        b"//",
+        b"#include",
         b"#import",
         b"@import",
         b"@interface",
@@ -286,6 +288,8 @@ mod tests {
             ("plot.M", "function out = twice(x)\nout = 2 * x;\nend\n", Some("MATLAB")),
             ("App.m", "  #import <Foundation/Foundation.h>\n", Some("Objective-C")),
             ("App.m", "@implementation App\n@end\n", Some("Objective-C")),
+            ("main.m", "// Copyright\nint main() {}\n", Some("Objective-C")),
+            ("test.m", "#include <a.h>\n", Some("Objective-C")),
             ("App.mm", "int main() {}\n", Some("Objective-C")),
             ("a.ts", "export const a = 1;\n", Some("TypeScript")),
             ("bitcoin_de.ts", "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n", None),
