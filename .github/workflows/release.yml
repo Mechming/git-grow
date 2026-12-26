@@ -14,11 +14,11 @@ jobs:
       matrix:
         # The names are those of the runners, so that the action finds its file.
         include:
-          - { name: Linux-X64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { name: Linux-ARM64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { name: macOS-ARM64, os: macos-15, target: aarch64-apple-darwin }
-          - { name: macOS-X64, os: macos-15, target: x86_64-apple-darwin }
-          - { name: Windows-X64, os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-22.04, targets: Linux-X64=x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, targets: Linux-ARM64=aarch64-unknown-linux-gnu }
+          - { os: windows-2025, targets: Windows-X64=x86_64-pc-windows-msvc }
+          # One job for both, because GitHub often has no free Mac.
+          - { os: macos-latest, targets: macOS-ARM64=aarch64-apple-darwin macOS-X64=x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -30,20 +30,22 @@ jobs:
           persist-credentials: false
       - name: Build
         env:
-          TARGET: ${{ matrix.target }}
-          NAME: git-grow-${{ matrix.name }}
+          TARGETS: ${{ matrix.targets }}
         run: |
           rustup toolchain install --profile minimal
-          rustup target add "$TARGET"
-          cargo build --locked --release --target "$TARGET"
-          folder="target/$TARGET/release"
-          file=git-grow
-          if [[ -f "$folder/git-grow.exe" ]]; then file=git-grow.exe; fi
-          # Only relative paths, because tar takes the D: of Windows for a computer.
-          tar -czf "$NAME.tar.gz" -C "$folder" "$file"
+          for each in $TARGETS; do
+            name=${each%%=*} target=${each#*=}
+            rustup target add "$target"
+            cargo build --locked --release --target "$target"
+            folder="target/$target/release"
+            file=git-grow
+            if [[ -f "$folder/git-grow.exe" ]]; then file=git-grow.exe; fi
+            # Only relative paths, because tar takes the D: of Windows for a computer.
+            tar -czf "git-grow-$name.tar.gz" -C "$folder" "$file"
+          done
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.name }}
+          name: ${{ matrix.os }}
           path: git-grow-*.tar.gz
 
   release:
