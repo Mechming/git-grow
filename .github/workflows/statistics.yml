@@ -2,8 +2,11 @@
 name: Statistics
 
 on:
+  push:
+    branches: [main]
+  # Once a month as well, because GitHub deletes the interactive page after 90 days.
   schedule:
-    - cron: "41 4 * * 1"
+    - cron: "41 4 1 * *"
   workflow_dispatch:
 
 permissions:

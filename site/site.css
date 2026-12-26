@@ -78,7 +78,7 @@ progress::-moz-progress-bar { background: var(--c0); }
 #bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; max-width: 1200px; min-height: 34px; margin: 0 auto; padding: 0 24px; color: var(--soft); font-size: 14px; }
 #note { margin: 0; }
 #note button { padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-#share { display: flex; gap: 8px; margin-left: auto; }
+#share { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 #share button { min-width: 112px; padding: 6px 14px; border: 1px solid var(--rule); border-radius: 99px; background: var(--panel); color: var(--ink); font-size: 14px; cursor: pointer; }
 #share button:hover { border-color: var(--soft); }
 #statistics article img { max-width: 100%; height: auto; margin-top: 24px; }

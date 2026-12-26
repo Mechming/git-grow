@@ -1,7 +1,7 @@
 //! The statistics as a picture, for places that show no interactive page, such
 //! as the README of a repository.
 
-use crate::data::{DAY, Data, GROUPS, date, full, hour, short, weekday};
+use crate::data::{DAY, Data, GROUPS, HOUR, date, full, hour, plural, short, weekday};
 use chrono::Datelike;
 use rustc_hash::FxHashMap;
 use std::fmt::Write;
@@ -109,49 +109,15 @@ pub fn draw_card(data: &Data, name: &str) -> String {
 
     let (owner, short_name) = name.rsplit_once('/').unwrap_or(("", name));
     let mut y = 104;
-    let mut line = |x: i64, y: i64, size: i64, color: &str, bold: bool, words: &str| {
-        let weight = if bold { 700 } else { 400 };
-        let _ = write!(
-            out,
-            "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" font-weight=\"{weight}\" \
-             fill=\"{color}\">{}</text>",
-            escape(words)
-        );
-    };
     if !owner.is_empty() {
-        line(64, 82, 34, DARK.soft, false, owner);
+        words(&mut out, 64, 82, 34, DARK.soft, 400, owner);
         y = 162;
     }
     // Long names get smaller letters, so that they fit.
     let size = (1900 / short_name.chars().count().max(1) as i64).clamp(36, 84);
-    line(60, y, size, DARK.ink, true, short_name);
-    let since = date(first).year();
-    let numbers = format!(
-        "{} lines of code, {} commits since {since}",
-        full(data.total()),
-        full(data.work().count() as i64)
-    );
-    line(64, y + 58, 32, DARK.ink, false, &numbers);
-    let sizes = data.steps.last().map(|step| step.sizes).unwrap_or_default();
-    let total = data.total().max(1);
-    let mut x = 64;
-    let mut squares = String::new();
-    for (group, language) in data.groups() {
-        let part = sizes[group] * 100 / total;
-        if part == 0 {
-            continue;
-        }
-        let words = format!("{language} {part}%");
-        let color = DARK.groups[group];
-        let _ = write!(
-            squares,
-            "<rect x=\"{x}\" y=\"{}\" width=\"18\" height=\"18\" rx=\"5\" fill=\"{color}\"/>",
-            y + 86
-        );
-        line(x + 28, y + 103, 24, DARK.soft, false, &words);
-        x += 64 + words.chars().count() as i64 * 13;
-    }
-    out.push_str(&squares);
+    words(&mut out, 60, y, size, DARK.ink, 700, short_name);
+    words(&mut out, 64, y + 58, 32, DARK.ink, 400, &facts(data));
+    draw_legend(&mut out, data, 64, y + 86, 1.0);
     let _ = writeln!(
         out,
         "<text x=\"1136\" y=\"82\" font-size=\"28\" font-weight=\"600\" text-anchor=\"end\" \
@@ -159,6 +125,149 @@ pub fn draw_card(data: &Data, name: &str) -> String {
         DARK.soft
     );
     out
+}
+
+/// A wide and low picture for the top of a README. The history plays once when
+/// somebody opens it, with a light that runs along the size.
+pub fn draw_banner(data: &Data, name: &str) -> String {
+    const WIDTH: i64 = 960;
+    const HEIGHT: i64 = 220;
+    const TOP: i64 = 112;
+    /// How often the light changes its direction.
+    const STOPS: i64 = 60;
+    let mut out = String::new();
+    let (from, to) = close_span(data);
+    let title = format!("{}: {} lines of code", escape(name), full(data.total()));
+    let most = data.steps.iter().map(|step| step.sizes.iter().sum::<i64>()).max().unwrap_or(0);
+    let _ = write!(
+        out,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {WIDTH} {HEIGHT}\" \
+         width=\"{WIDTH}\" height=\"{HEIGHT}\" role=\"img\" aria-label=\"{title}\">\
+         <title>{title}</title><style>\
+         text{{font-family:system-ui,-apple-system,'Segoe UI','DejaVu Sans',sans-serif}}\
+         .r{{animation:r 4s linear}}.p{{opacity:0;animation:p 4s linear}}\
+         @keyframes r{{from{{clip-path:inset(0 100% 0 0)}}to{{clip-path:inset(0)}}}}\
+         @keyframes p{{"
+    );
+    for stop in 0..=STOPS {
+        let size = size_at(data, from + (to - from) * stop / STOPS - 1, GROUPS - 1);
+        let y = HEIGHT as f64 - size as f64 / most.max(1) as f64 * (HEIGHT - TOP) as f64;
+        // It is there all the time and goes out at the end.
+        let light = match stop {
+            0 => "opacity:1;",
+            stop if stop == STOPS - 1 => "opacity:1;",
+            STOPS => "opacity:0;",
+            _ => "",
+        };
+        let _ = write!(
+            out,
+            "{:.1}%{{{light}transform:translate({}px,{y:.0}px)}}",
+            stop as f64 * 100.0 / STOPS as f64,
+            WIDTH * stop / STOPS
+        );
+    }
+    let _ = write!(
+        out,
+        "}}@media(prefers-reduced-motion:reduce){{.r,.p{{animation:none}}}}</style>\
+         <defs><clipPath id=\"c\"><rect width=\"{WIDTH}\" height=\"{HEIGHT}\" rx=\"14\"/>\
+         </clipPath></defs><g clip-path=\"url(#c)\">\
+         <rect width=\"{WIDTH}\" height=\"{HEIGHT}\" fill=\"#0e0f12\"/><g class=\"r\">"
+    );
+    let place = Place { left: 0, top: TOP, right: WIDTH, bottom: HEIGHT };
+    draw_areas(&mut out, data, &DARK, (from, to), place, most.max(1));
+    out.push_str(
+        "</g><g class=\"p\" fill=\"#fff\"><circle r=\"11\" opacity=\".22\"/><circle r=\"4.5\"/></g>",
+    );
+    // Long names get smaller letters, so that they fit.
+    let size = (1300 / name.chars().count().max(1) as i64).clamp(9, 26);
+    words(&mut out, 24, 43, size, DARK.ink, 650, name);
+    words(&mut out, 24, 67, 14, DARK.soft, 400, &facts(data));
+    draw_legend(&mut out, data, 24, 82, 0.5);
+    draw_icon(&mut out, WIDTH - 58, 18, 40);
+    out.push_str("</g></svg>\n");
+    out
+}
+
+/// A badge like those for tests, with the size and how it grew.
+pub fn draw_badge(data: &Data, name: &str) -> String {
+    const CHART: i64 = 104;
+    const NUMBER: i64 = CHART + 54;
+    let title = format!("{}: {} lines of code", escape(name), full(data.total()));
+    let size = short(data.total());
+    // The width in Verdana. Other fonts get stretched to it.
+    let length: i64 = size.chars().map(|c| if c == '.' { 4 } else { 7 }).sum();
+    let width = NUMBER + length + 14;
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} 20\" width=\"{width}\" \
+         height=\"20\" role=\"img\" aria-label=\"{title}\"><title>{title}</title>\
+         <style>text{{font:11px Verdana,Geneva,'DejaVu Sans',sans-serif;fill:#fff}}</style>\
+         <defs><clipPath id=\"c\"><rect width=\"{width}\" height=\"20\" rx=\"4\"/></clipPath></defs>\
+         <g clip-path=\"url(#c)\"><rect width=\"{width}\" height=\"20\" fill=\"#16181d\"/>\
+         <rect x=\"{CHART}\" width=\"54\" height=\"20\" fill=\"#262a31\"/>\
+         <rect x=\"{NUMBER}\" width=\"{}\" height=\"20\" fill=\"#257de0\"/>",
+        length + 14
+    );
+    draw_icon(&mut out, 3, 1, 18);
+    let _ = write!(
+        out,
+        "<text x=\"25\" y=\"14\" textLength=\"72\">lines of code</text>\
+         <text x=\"{}\" y=\"14\" textLength=\"{length}\">{size}</text>\
+         <g transform=\"translate({CHART}) scale(.25)\">",
+        NUMBER + 7
+    );
+    let most = data.steps.iter().map(|step| step.sizes.iter().sum::<i64>()).max().unwrap_or(0);
+    let place = Place { left: 0, top: 14, right: 216, bottom: 80 };
+    draw_areas(&mut out, data, &DARK, close_span(data), place, most.max(1));
+    out.push_str("</g></g></svg>\n");
+    out
+}
+
+/// From the first commit to a little after the last one, so that its size is
+/// visible. Whole days would leave much of the picture empty in a new repository.
+fn close_span(data: &Data) -> (i64, i64) {
+    let (first, last) = data.span().unwrap_or_default();
+    (first, last + HOUR.max((last - first) / 40))
+}
+
+/// The size, the commits and the first year in one sentence.
+fn facts(data: &Data) -> String {
+    let commits = plural(data.work().count() as i64, "commit");
+    let since = date(data.span().unwrap_or_default().0).year();
+    format!("{} of code, {commits} since {since}", plural(data.total(), "line"))
+}
+
+fn words(out: &mut String, x: i64, y: i64, size: i64, color: &str, weight: i64, words: &str) {
+    let _ = write!(
+        out,
+        "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" font-weight=\"{weight}\" \
+         fill=\"{color}\">{}</text>",
+        escape(words)
+    );
+}
+
+/// The languages in one line with their colors and parts.
+fn draw_legend(out: &mut String, data: &Data, x: i64, y: i64, scale: f64) {
+    let _ = write!(out, "<g transform=\"translate({x} {y}) scale({scale})\">");
+    let sizes = data.steps.last().map(|step| step.sizes).unwrap_or_default();
+    let mut x = 0;
+    for (group, language) in data.groups() {
+        let part = sizes[group] * 100 / data.total().max(1);
+        if part == 0 {
+            continue;
+        }
+        let color = DARK.groups[group];
+        let _ =
+            write!(out, "<rect x=\"{x}\" width=\"18\" height=\"18\" rx=\"5\" fill=\"{color}\"/>");
+        let name = format!("{language} {part}%");
+        words(out, x + 28, 17, 24, DARK.soft, 400, &name);
+        x += 64 + name.chars().count() as i64 * 13;
+    }
+    out.push_str("</g>");
+}
+
+fn draw_icon(out: &mut String, x: i64, y: i64, size: i64) {
+    let place = format!("<svg x=\"{x}\" y=\"{y}\" width=\"{size}\" height=\"{size}\" ");
+    out.push_str(&include_str!("../../site/icon.svg").trim_end().replacen("<svg ", &place, 1));
 }
 
 /// Text for HTML and SVG.
@@ -236,6 +345,12 @@ struct Place {
     bottom: i64,
 }
 
+/// The lines of this group and all below it at a time.
+fn size_at(data: &Data, time: i64, group: usize) -> i64 {
+    let at = data.steps.partition_point(|step| step.time <= time);
+    at.checked_sub(1).map_or(0, |at| data.steps[at].sizes[..=group].iter().sum())
+}
+
 /// The size of every language over time. `most` is the value at the upper edge.
 fn draw_areas(
     out: &mut String,
@@ -256,10 +371,7 @@ fn draw_areas(
         let mut level = String::new();
         for column in 0..right - left {
             let time = from + (to - from) * (column + 1) / (right - left) - 1;
-            let at = data.steps.partition_point(|step| step.time <= time);
-            let size =
-                at.checked_sub(1).map_or(0, |at| data.steps[at].sizes[..=group].iter().sum());
-            let next = format!("{:.1}", y(size));
+            let next = format!("{:.1}", y(size_at(data, time, group)));
             if next != level {
                 let _ = write!(out, "H{}V{next}", left + column);
                 level = next;
@@ -445,7 +557,10 @@ mod tests {
         let picture = draw(&Data::default(), "a<b>&\"c\"", Theme::Light);
         assert!(picture.contains("a&lt;b&gt;&amp;&quot;c&quot;: 0 lines of code"));
         assert!(!picture.contains("NaN") && !picture.contains("inf"));
-        let card = draw_card(&Data::default(), "a/<b>");
-        assert!(card.contains("&lt;b&gt;") && !card.contains("NaN") && !card.contains("inf"));
+        for draw in [draw_card, draw_banner, draw_badge] {
+            let picture = draw(&Data::default(), "a/<b>");
+            assert!(picture.contains("&lt;b&gt;") && !picture.contains("<b>"));
+            assert!(!picture.contains("NaN") && !picture.contains("inf"));
+        }
     }
 }

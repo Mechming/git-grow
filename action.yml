@@ -8,7 +8,7 @@ inputs:
   html:
     description: File for the interactive page
   svg:
-    description: Folder for the pictures light.svg, dark.svg and card.svg
+    description: Folder for the pictures light.svg, dark.svg, card.svg, banner.svg and badge.svg
   exclude:
     description: Files to leave out, one pattern such as assets/* on each line
 runs:

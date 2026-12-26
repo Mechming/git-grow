@@ -35,7 +35,8 @@ jobs:
       - uses: Mechming/git-grow@v1
         with:
           html: ${{ runner.temp }}/site/index.html
-          # For the README: https://OWNER.github.io/REPOSITORY/card.svg
+          # For the README: https://OWNER.github.io/REPOSITORY/badge.svg, also
+          # banner.svg and card.svg
           svg: ${{ runner.temp }}/site
           exclude: ${{ inputs.exclude }}
       - uses: actions/upload-pages-artifact@v5

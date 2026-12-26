@@ -45,4 +45,4 @@ jobs:
         with:
           html: action/page.html
           svg: action/pictures
-      - run: test -s action/page.html && test -s action/pictures/card.svg
+      - run: test -s action/page.html && test -s action/pictures/card.svg && test -s action/pictures/banner.svg && test -s action/pictures/badge.svg

@@ -139,7 +139,9 @@ function share(name, link, card) {
     setTimeout(() => URL.revokeObjectURL(save.href), 10_000);
     return "Saved";
   })];
-  if (link) buttons.unshift(button("Copy link", async () => { await navigator.clipboard.writeText(link); return "Copied"; }));
+  const copy = (label, text) => button(label, async () => { await navigator.clipboard.writeText(text); return "Copied"; });
+  // The button in a README always opens the current history.
+  if (link) buttons.unshift(copy("Copy link", link), copy("Copy for README", `[![Watch it grow](${new URL("button.svg", document.baseURI).href})](${link})`));
   $("share").replaceChildren(...buttons);
 }
 
@@ -312,15 +314,14 @@ jobs:
   statistics:
     uses: Mechming/git-grow/.github/workflows/publish-pages.yml@v1
 `,
-  // Once a day, because private repositories have a limited time for workflows.
+  // Once a month as well, because GitHub deletes the interactive page after 90 days.
   private: branch => `name: git-grow
 
 on:
-  schedule:
-    - cron: "23 4 * * *"
   push:
     branches: [${branch}]
-    paths: [.github/workflows/git-grow.yml]
+  schedule:
+    - cron: "23 4 1 * *"
   workflow_dispatch:
 
 permissions:
@@ -332,6 +333,22 @@ jobs:
 `,
 };
 
+/** What shows the pictures of the workflow in a README. */
+const PICTURES = {
+  pages: place => {
+    const [owner, name] = place.split("/"), host = `${owner}.github.io`;
+    const page = `https://${host}/${name.toLowerCase() === host.toLowerCase() ? "" : `${name}/`}`;
+    return [page, page];
+  },
+  private: () => ["../../tree/git-grow", "../../raw/git-grow/"],
+};
+const pictures = ([link, folder]) => `<!-- A banner that plays the history -->
+<a href="${link}"><img src="${folder}banner.svg" alt="Lines of code over time" width="100%"></a>
+
+<!-- A small badge -->
+<a href="${link}"><img src="${folder}badge.svg" alt="Lines of code"></a>
+`;
+
 const setup = $("setup");
 function setupPlace() {
   const place = parse(setup.repository.value);
@@ -340,6 +357,7 @@ function setupPlace() {
 function showSetup() {
   const branch = setup.branch.value.trim() || "main", place = setupPlace(), pages = setup.kind.value === "pages";
   $("setup-file").textContent = WORKFLOWS[setup.kind.value](branch);
+  $("setup-readme").textContent = pictures(PICTURES[setup.kind.value](place ?? "OWNER/REPOSITORY"));
   const link = (text, path) => place
     ? Object.assign(document.createElement("a"), { textContent: text, href: `https://github.com/${place}${path}`, target: "_blank", rel: "noreferrer" })
     : text;
