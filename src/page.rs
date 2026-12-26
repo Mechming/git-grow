@@ -50,31 +50,38 @@ pub fn write_pictures(data: &Data, source: &Source, folder: &Path) -> Result<()>
 }
 
 pub fn write_garden(garden: &Garden, to: Option<&Path>) -> Result<PathBuf> {
-    save(&render_garden(garden)?, &format!("garden-of-{}", garden.name), to)
+    save(&render_garden(garden), &format!("garden-of-{}", garden.name), to)
 }
 
-/// The pictures for a README and the data for the page on the website.
+/// The pictures for a README.
 pub fn write_garden_pictures(garden: &Garden, folder: &Path) -> Result<()> {
     let failed = |error| format!("Could not write to {}: {error}", folder.display());
     std::fs::create_dir_all(folder).map_err(failed)?;
     for (theme, name) in [(Theme::Light, "garden-light.svg"), (Theme::Dark, "garden-dark.svg")] {
         std::fs::write(folder.join(name), garden::draw(garden, theme)).map_err(failed)?;
     }
-    std::fs::write(folder.join("garden.json"), garden_json(garden)?).map_err(failed)
+    Ok(())
 }
 
 pub fn garden_json(garden: &Garden) -> Result<String> {
-    // Nothing in it may end a script element.
-    Ok(serde_json::to_string(garden).map_err(problem)?.replace('<', "\\u003c"))
+    serde_json::to_string(garden).map_err(problem)
 }
 
-fn render_garden(garden: &Garden) -> Result<String> {
-    let style = concat!(include_str!("../site/dashboard.css"), include_str!("../site/garden.css"));
-    Ok(include_str!("garden.html")
+/// Shows only the picture, the one that fits to the colors of the browser.
+fn render_garden(garden: &Garden) -> String {
+    let picture = |theme| {
+        let text = garden::draw(garden, theme);
+        let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte);
+        let letters = text.bytes().map(|byte| match safe(byte) {
+            true => char::from(byte).to_string(),
+            false => format!("%{byte:02X}"),
+        });
+        format!("data:image/svg+xml,{}", letters.collect::<String>())
+    };
+    include_str!("garden.html")
         .replace("/*NAME*/", &picture::escape(&garden.name))
-        .replace("/*STYLE*/", style)
-        .replace("/*SCRIPT*/", include_str!("../site/garden.js"))
-        .replace("/*DATA*/ null", &garden_json(garden)?))
+        .replace("/*LIGHT*/", &picture(Theme::Light))
+        .replace("/*DARK*/", &picture(Theme::Dark))
 }
 
 pub fn json(data: &Data, source: &Source) -> Result<String> {
@@ -102,16 +109,16 @@ mod tests {
         example.commit("secret message");
         let commits = example.read(&[]).commits;
         let garden = garden::plant("me</script>", &commits, &[], true, 1_800_000_000).unwrap();
-        let page = render_garden(&garden).unwrap();
-        assert!(!page.contains("/*DATA*/"));
-        assert_eq!(page.matches("</script>").count(), 1);
+        let page = render_garden(&garden);
+        assert!(!page.contains("/*") && !page.contains("</script>"));
+        assert_eq!(page.matches("data:image/svg+xml,%3Csvg%20").count(), 2);
         let folder = example.path().join("garden");
         write_garden_pictures(&garden, &folder).unwrap();
-        for name in ["garden-light.svg", "garden-dark.svg", "garden.json"] {
+        for name in ["garden-light.svg", "garden-dark.svg"] {
             let text = std::fs::read_to_string(folder.join(name)).unwrap();
             assert!(text.contains("January 2026"));
-            for secret in ["private-name", "secret", "example", "@"] {
-                assert!(name.ends_with("svg") && secret == "@" || !text.contains(secret));
+            for secret in ["private-name", "secret", "example"] {
+                assert!(!text.contains(secret));
             }
         }
     }

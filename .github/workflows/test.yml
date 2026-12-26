@@ -56,5 +56,5 @@ jobs:
           html: action/garden.html
           svg: action/pictures
       - if: runner.os == 'Linux'
-        run: test -s action/garden.html && test -s action/pictures/garden-light.svg && test -s action/pictures/garden-dark.svg && test -s action/pictures/garden.json
+        run: test -s action/garden.html && test -s action/pictures/garden-light.svg && test -s action/pictures/garden-dark.svg
       - run: test -s action/page.html && test -s action/pictures/card.svg && test -s action/pictures/banner.svg && test -s action/pictures/badge.svg

@@ -8,7 +8,7 @@ inputs:
   html:
     description: File for the interactive page
   svg:
-    description: Folder for the pictures light.svg, dark.svg, card.svg, banner.svg and badge.svg. For a garden garden-light.svg, garden-dark.svg and garden.json
+    description: Folder for the pictures light.svg, dark.svg, card.svg, banner.svg and badge.svg. For a garden garden-light.svg and garden-dark.svg
   garden:
     description: Name of a person on GitHub. Shows all of their commits as a garden instead of this repository
   token:

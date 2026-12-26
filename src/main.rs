@@ -55,7 +55,7 @@ struct Options {
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
     /// Write light.svg, dark.svg, card.svg, banner.svg and badge.svg into a folder,
-    /// for a garden garden-light.svg, garden-dark.svg and garden.json
+    /// for a garden garden-light.svg and garden-dark.svg
     #[arg(long, value_name = "FOLDER")]
     svg: Option<PathBuf>,
     /// Print the statistics as JSON

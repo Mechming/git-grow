@@ -4,17 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>The garden of /*NAME*/</title>
-<meta name="description" content="Every commit of /*NAME*/ as a dot, every flower a part of the year.">
-<style>/*STYLE*/
-footer { padding: 0 24px 40px; color: var(--soft); font-size: 14px; text-align: center; }</style>
+<style>
+:root { color-scheme: light dark; }
+body { display: grid; place-items: center; min-height: 100vh; margin: 0; background: light-dark(#fff, #0d1117); }
+img { width: min(1200px, 96vw); height: auto; }
+</style>
 </head>
 <body>
-<main></main>
-<footer>Made with <a href="https://mechming.github.io/git-grow/">git-grow</a></footer>
-<script type="module">
-/*SCRIPT*/
-const data = /*DATA*/ null;
-garden(document.querySelector("main"), data);
-</script>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="/*DARK*/">
+<img src="/*LIGHT*/" alt="All work of /*NAME*/ as a garden">
+</picture>
 </body>
 </html>

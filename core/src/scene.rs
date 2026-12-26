@@ -1,6 +1,5 @@
 //! What happens around the flowers: the sky, small animals, and bugs that meet a
 //! rubber duck, a goose and a commit. It is only for fun and shows no numbers.
-//! site/garden.js has the same drawings for the page where people can take part.
 
 use crate::data::GROUPS;
 use crate::garden::{

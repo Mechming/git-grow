@@ -32,7 +32,7 @@ const MOST_DOTS: u64 = 800;
 /// Seconds until the last flower starts to grow.
 const SEASON: f64 = 3.4;
 
-/// Also the data of the interactive page.
+/// The sums, which `--json` prints as well, and where everything is in the picture.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Garden {
     pub name: String,
@@ -50,10 +50,8 @@ pub struct Garden {
     pub hidden: u64,
     /// The most frequent ones and the rest, in the order of their colors.
     pub languages: Vec<&'static str>,
-    pub width: f64,
-    pub height: f64,
-    pub ground: f64,
     /// Positions on the ground with their words.
+    #[serde(skip)]
     pub times: Vec<(f64, String)>,
     pub flowers: Vec<Flower>,
 }
@@ -68,15 +66,22 @@ pub struct Flower {
     /// Commits and net lines of every language.
     pub parts: Vec<(u64, i64)>,
     /// Dots of every language.
+    #[serde(skip)]
     pub dots: Vec<u64>,
     /// Dots of the private contributions.
+    #[serde(skip)]
     pub buds: u64,
     /// When it grows, from 0 to 1.
+    #[serde(skip)]
     pub time: f64,
     /// Where it leaves the ground, and the middle of its head.
+    #[serde(skip)]
     pub root: f64,
+    #[serde(skip)]
     pub x: f64,
+    #[serde(skip)]
     pub y: f64,
+    #[serde(skip)]
     pub radius: f64,
 }
 
@@ -233,9 +238,6 @@ pub fn plant(
         added: flowers.iter().map(|flower| flower.added).sum(),
         removed: flowers.iter().map(|flower| flower.removed).sum(),
         languages,
-        width: WIDTH,
-        height: HEIGHT,
-        ground: GROUND,
         times: times(length, start, count, |at| across(part(at))),
         flowers,
     };

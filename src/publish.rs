@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 
 /// Tells that the branch may be replaced.
 const MARK: &str = "<!-- Written by git-grow. Changes here get lost. -->";
-const WEBSITE: &str = "https://mechming.github.io/git-grow/";
 /// In a workflow this one writes, and the one that reads needs no more than that.
 const TOKEN: &str = "PUBLISH_TOKEN";
 
@@ -75,7 +74,7 @@ impl<'a> Place<'a> {
                  {login}/{login} and needs the permission \"contents: write\"."
             )
         })?;
-        let mut next = format!("Published on {WEBSITE}#{login}");
+        let mut next = format!("Published in https://github.com/{login}/{login}/tree/garden");
         if let Some(edit) = &self.edit {
             next += &format!("\n\nPut this into {edit}\n\n{}", picture(login));
         }
@@ -112,8 +111,6 @@ fn readme(login: &str, date: &str) -> String {
   <source media=\"(prefers-color-scheme: dark)\" srcset=\"garden-dark.svg\">
   <img src=\"garden-light.svg\" alt=\"All work of {login} as a garden\" width=\"840\">
 </picture>
-
-**[Walk through the garden]({WEBSITE}#{login})**
 
 {date}, made with [git-grow](https://github.com/Mechming/git-grow).
 "

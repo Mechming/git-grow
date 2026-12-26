@@ -1,7 +1,6 @@
 // The start page: finds the repository and gives it to the worker.
 
 import { dashboard } from "./dashboard.js";
-import { garden } from "./garden.js";
 import { stars } from "./stars.js";
 
 const $ = id => document.getElementById(id);
@@ -135,7 +134,7 @@ function fail(message) {
 }
 
 /** The menu to share the statistics. A folder of the user has no link. */
-function share(name, link, card, readme = `[![Watch it grow](${new URL("button.svg", document.baseURI).href})](${link})`) {
+function share(name, link, card) {
   const button = (text, act) => {
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: text });
     button.addEventListener("click", async () => {
@@ -145,17 +144,17 @@ function share(name, link, card, readme = `[![Watch it grow](${new URL("button.s
     });
     return button;
   };
-  const buttons = card ? [button("Save picture", async () => {
+  const buttons = [button("Save picture", async () => {
     const save = document.createElement("a");
     save.href = URL.createObjectURL(await picture(await card()));
     save.download = `${name.replaceAll("/", "-")}.png`;
     save.click();
     setTimeout(() => URL.revokeObjectURL(save.href), 10_000);
     return "Saved";
-  })] : [];
+  })];
   const copy = (label, text) => button(label, async () => { await navigator.clipboard.writeText(text); return "Copied"; });
   // The button in a README always opens the current history.
-  if (link) buttons.unshift(copy("Copy link", link), copy("Copy for README", readme));
+  if (link) buttons.unshift(copy("Copy link", link), copy("Copy for README", `[![Watch it grow](${new URL("button.svg", document.baseURI).href})](${link})`));
   $("share").replaceChildren(...buttons);
 }
 
@@ -215,54 +214,6 @@ async function openRemote(place, fresh = false) {
   }
   const web = `https://${host}/${name}${host === "gitlab.com" ? "/-" : ""}/commit/`;
   work({ url: `${PROXY}${host}/${name}.git`, name, web, depth, link: linkTo({ host, path: name }) });
-}
-
-// -------------------------------------------------------------- gardens
-
-/** The workflow of a person writes these files into their profile. */
-const gardenFiles = login => `https://raw.githubusercontent.com/${login}/${login}/garden/`;
-const gardenLink = login => new URL(`#${login}`, document.baseURI).href;
-
-/** Somebody else wrote this file, so nothing in it is taken for granted. */
-function checkGarden(data, login) {
-  const fits = (value, most = 1e12) => Number.isFinite(value) && Math.abs(value) <= most;
-  const short = (text, most = 40) => typeof text === "string" && text.length <= most;
-  const { flowers, languages, times } = data;
-  const good = data.name.toLowerCase() === login.toLowerCase() && short(data.period) && short(data.since)
-    && [data.per, data.commits, data.added, data.removed, data.hidden].every(value => fits(value))
-    && [data.width, data.height, data.ground].every(value => fits(value, 5000) && value > 0)
-    && languages.length <= 6 && languages.every(name => short(name))
-    && times.length <= 60 && times.every(([x, text]) => fits(x, 5000) && short(text))
-    && flowers.length > 0 && flowers.length <= 100 && flowers.every(flower => short(flower.label)
-      && [flower.commits, flower.added, flower.removed, flower.hidden].every(value => fits(value))
-      && [flower.root, flower.x, flower.y, flower.radius].every(value => fits(value, 5000))
-      && flower.radius > 0 && fits(flower.time, 1)
-      && flower.parts.length <= 6 && flower.parts.every(([commits, lines]) => fits(commits) && fits(lines))
-      && flower.dots.length === flowers[0].dots.length && flower.dots.length <= 6 && [...flower.dots, flower.buds].every(many => Number.isInteger(many) && many >= 0 && many <= 2000))
-    && flowers.reduce((all, flower) => all + flower.dots.reduce((a, b) => a + b, flower.buds), 0) <= 3000;
-  return good ? data : null;
-}
-
-async function openGarden(login) {
-  const turn = ++opened;
-  waitFor(login);
-  status("Looking for the garden");
-  let data = null, missing = false;
-  try {
-    const answer = await fetch(`${gardenFiles(login)}garden.json`);
-    missing = answer.status === 404;
-    if (answer.ok) data = checkGarden(await answer.json(), login);
-  } catch { /* The message below says it. */ }
-  if (turn !== opened) return;
-  if (!data) {
-    if (missing) chooseGarden(login);
-    return fail(missing
-      ? `${login} has no garden yet. Is it you? The form below shows how to plant one.`
-      : `The garden of ${login} could not be loaded.`);
-  }
-  $("status").hidden = true;
-  view = garden($("statistics"), data);
-  share(data.name, gardenLink(data.name), null, gardenPicture(data.name));
 }
 
 /** Files of a folder that was dropped, chosen or listed by the browser. */
@@ -430,6 +381,8 @@ const pictures = ([link, folder]) => `<!-- A banner that plays the history -->
 <a href="${link}"><img src="${folder}badge.svg" alt="Lines of code"></a>
 `;
 
+/** The workflow of a person writes the pictures into their profile. */
+const gardenFiles = login => `https://raw.githubusercontent.com/${login}/${login}/garden/`;
 const gardenPicture = login => `<a href="https://github.com/Mechming/git-grow">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="${gardenFiles(login)}garden-dark.svg">
@@ -513,11 +466,6 @@ function showSetup() {
   $("setup-steps").replaceChildren(...setupSteps(kind, place, branch).map(([words, ...actions]) =>
     node("li", {}, node("p", {}, ...words), node("div", {}, ...actions))));
 }
-function chooseGarden(login = "") {
-  setup.kind.value = "garden";
-  setup.repository.value = login;
-  showSetup();
-}
 setup.addEventListener("input", () => { $("setup-problem").textContent = ""; showSetup(); });
 setup.addEventListener("submit", event => {
   event.preventDefault();
@@ -539,12 +487,7 @@ showSetup();
 
 $("open").addEventListener("submit", event => {
   event.preventDefault();
-  const place = parse($("address").value), login = person($("address").value);
-  if (!place && login) {
-    history.pushState(null, "", gardenLink(login));
-    openGarden(login);
-    return;
-  }
+  const place = parse($("address").value);
   if (!place) {
     $("problem").textContent = "Enter a public repository such as github.com/BurntSushi/ripgrep. GitHub, GitLab and Codeberg work.";
     return;
@@ -570,14 +513,16 @@ function route() {
   const text = decodeURIComponent(location.hash.slice(1));
   if (text === "setup" || text === "setup-garden") {
     home();
-    if (text !== "setup") chooseGarden();
+    if (text !== "setup") {
+      setup.kind.value = "garden";
+      showSetup();
+    }
     return void showForm();
   }
   const path = text || decodeURIComponent(location.pathname).slice(base.length).replace(/^index\.html$/, "");
   if (!path) return home();
   const place = parse(path);
   if (place) openRemote(place);
-  else if (person(path)) openGarden(person(path));
   else fail("This address is not a repository.");
 }
 

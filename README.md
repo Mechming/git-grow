@@ -247,7 +247,7 @@ There is also `card.svg`, a larger picture with every commit:
 ## Your profile as a garden
 
 <div align="center">
-<a href="https://mechming.github.io/git-grow/#Mechming">
+<a href="#your-profile-as-a-garden">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Mechming/Mechming/garden/garden-dark.svg">
 <img src="https://raw.githubusercontent.com/Mechming/Mechming/garden/garden-light.svg" alt="A garden that grows: every dot is a commit, every flower a month" width="840">
@@ -256,8 +256,6 @@ There is also `card.svg`, a larger picture with every commit:
 </div>
 
 Everything that you did on GitHub, with the net lines of code that you wrote. Every dot is a commit and every flower a month. Whoever did more gets flowers for quarters or years, and dots for several commits. Sometimes there are bugs, but a duck and a goose take care of them.
-
-**[Walk through it](https://mechming.github.io/git-grow/#Mechming)**, touch the flowers and smash the bugs yourself.
 
 **[This form](https://mechming.github.io/git-grow/#setup-garden) guides you**, with a button for every step. Everything public counts by itself. Choose what to show of your private repositories:
 
@@ -316,7 +314,7 @@ jobs:
 <details>
 <summary><b>The picture for your README</b></summary>
 
-Replace `YOUR-NAME` in both places. For a click that opens your own garden to walk through, link to `https://mechming.github.io/git-grow/#YOUR-NAME` instead.
+Replace `YOUR-NAME` in both places:
 
 ```html
 <a href="https://github.com/Mechming/git-grow">
