@@ -8,7 +8,9 @@ const HOSTS = ["github.com", "gitlab.com", "codeberg.org"];
 /** Above this size in KB only a part of the history is loaded. */
 const LARGE = 400_000, PART = 2000;
 
-let worker = null, view = null, gallery = [];
+let worker = null, view = null;
+/** The examples. Without them everything else still works. */
+const examples = fetch("data/index.json").then(answer => answer.json()).catch(() => null);
 
 // ------------------------------------------------------------- addresses
 
@@ -114,8 +116,10 @@ function fail(message) {
 async function openRemote(place, fresh = false) {
   const { host, path } = place;
   waitFor(path);
-  const ready = !fresh && host === "github.com" && gallery.find(entry => entry.name.toLowerCase() === path.toLowerCase());
   const here = location.hash;
+  const known = host === "github.com" && !fresh ? (await examples)?.repositories : null;
+  if (location.hash !== here) return;
+  const ready = known?.find(entry => entry.name.toLowerCase() === path.toLowerCase());
   if (ready) {
     try {
       const data = await (await fetch(`data/${ready.file}`)).json();
@@ -321,13 +325,12 @@ function stars({ name, dots }) {
   $("source").textContent = `Behind the title: the commits of ${name}`;
 }
 
-try {
-  const data = await (await fetch("data/index.json")).json();
-  gallery = data.repositories;
-  $("cards").append(...gallery.map(card));
-  stars(data.stars);
-} catch {
-  document.querySelector(".gallery").hidden = true;
-}
 addEventListener("hashchange", route);
 route();
+const found = await examples;
+if (found) {
+  $("cards").append(...found.repositories.map(card));
+  stars(found.stars);
+} else {
+  document.querySelector(".gallery").hidden = true;
+}
