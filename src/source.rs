@@ -1,7 +1,8 @@
 //! The repository on disk: which branch to read, what is already known from
 //! earlier runs and what the server has.
 
-use crate::scan::{Progress, Result, Stats, problem, scan};
+use crate::model::{Progress, Result, Stats, problem};
+use crate::scan::scan;
 use gix::{ObjectId, ThreadSafeRepository};
 use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};

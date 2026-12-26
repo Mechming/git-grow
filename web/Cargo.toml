@@ -1,0 +1,17 @@
+[package]
+name = "repo-stats-web"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "The engine for the browser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gix-hash = "0.29"
+repo-stats-core = { path = "../core" }
+rustc-hash = "2.1"
+
+[lints]
+workspace = true

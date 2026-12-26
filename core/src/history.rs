@@ -1,18 +1,14 @@
 //! Walks along the commits of a branch.
 
+use crate::model::{Commit, Id, Raw, Result, problem};
 use crate::packs::Reader;
-use crate::queue::Queue;
-use crate::scan::{Blocks, Commit, Id, Job, Raw, Result, problem};
-use gix::bstr::{BStr, ByteSlice};
-use gix::objs::CommitRef;
-use gix::{ObjectId, oid};
+use bstr::{BStr, ByteSlice};
+use gix_hash::{ObjectId, oid};
+use gix_object::CommitRef;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BinaryHeap;
 
-pub struct History<'a, 'r> {
-    reader: &'a mut Reader<'r>,
-    shallow: FxHashSet<ObjectId>,
-}
+pub struct History<'a, 'r>(pub &'a mut Reader<'r>);
 
 pub struct Read {
     commit: Commit,
@@ -20,21 +16,14 @@ pub struct Read {
     parents: Vec<ObjectId>,
 }
 
-impl<'a, 'r> History<'a, 'r> {
-    pub fn new(reader: &'a mut Reader<'r>) -> Result<Self> {
-        let ends = reader.repo().shallow_commits().map_err(problem)?;
-        let shallow = ends.iter().flat_map(|commits| commits.iter().copied()).collect();
-        Ok(Self { reader, shallow })
-    }
-
+impl History<'_, '_> {
     pub fn read(&mut self, id: ObjectId) -> Result<Read> {
-        let object = self.reader.read(&id)?;
-        let hash = self.reader.repo().object_hash();
+        let object = self.0.read(&id)?;
+        let hash = self.0.hash();
         let data = CommitRef::from_bytes(&object, hash).map_err(problem)?;
         let (seconds, offset) = time(data.author);
         // A clone with a limited depth ends at these commits.
-        let parents =
-            if self.shallow.contains(&id) { Vec::new() } else { data.parents().collect() };
+        let parents = if self.0.is_end(&id) { Vec::new() } else { data.parents().collect() };
         Ok(Read {
             commit: Commit {
                 id: Id::from(&*id),
@@ -78,13 +67,13 @@ impl<'a, 'r> History<'a, 'r> {
         Ok(entry.filter(|_| reached).map(|entry| (new, entry)))
     }
 
+    /// All commits, newest first. Those that are known are done already.
     pub fn all(
         &mut self,
         tip: ObjectId,
         mut known: FxHashMap<Id, Commit>,
-        queue: &Queue<Job>,
-    ) -> Result<usize> {
-        let mut blocks = Blocks::new(queue);
+        mut visit: impl FnMut(Raw),
+    ) -> Result<()> {
         self.walk(
             tip,
             |_, _| false,
@@ -95,10 +84,9 @@ impl<'a, 'r> History<'a, 'r> {
                     raw.commit = Commit { step: raw.commit.step, ..old };
                     raw.done = true;
                 }
-                blocks.push(raw);
+                visit(raw);
             },
-        )?;
-        Ok(blocks.finish())
+        )
     }
 
     /// Visits all commits, newest first. `skip` gets every commit when it is

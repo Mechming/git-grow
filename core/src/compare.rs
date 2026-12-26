@@ -2,11 +2,12 @@
 
 use crate::diff::{Differ, Sketch, count_lines};
 use crate::languages::{self, Kind, Language};
-use crate::packs::{Object, Packs, Reader};
-use crate::scan::{Commit, File, Id, Raw, Result, problem};
+use crate::marks::Marks;
+use crate::model::{Commit, File, Id, Raw, Result};
+use crate::packs::{Object, Reader};
 use crate::tree::{Entries, Entry};
-use gix::bstr::ByteSlice;
-use gix::{ObjectId, Repository};
+use bstr::ByteSlice;
+use gix_hash::ObjectId;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cmp::Ordering;
 use std::hash::BuildHasher;
@@ -15,8 +16,7 @@ use std::rc::Rc;
 /// Which files count, apart from their language.
 pub struct Rules<'a> {
     pub exclude: &'a [String],
-    /// The tree whose .gitattributes mark generated and foreign files.
-    pub attributes: Option<ObjectId>,
+    pub marks: Marks,
     /// Lines of files that did not change since the last time.
     pub counted: FxHashMap<Id, (Language, u32)>,
 }
@@ -42,6 +42,9 @@ pub struct Lines {
     pub growth: Growth,
 }
 
+/// Path, kind and id of a file.
+pub type Uncounted = (Vec<u8>, Kind, ObjectId);
+
 pub struct Change<'a> {
     pub path: &'a [u8],
     pub old: Option<(ObjectId, Kind)>,
@@ -59,17 +62,28 @@ struct Single {
 pub struct Worker<'r> {
     reader: Reader<'r>,
     rules: &'r Rules<'r>,
-    marks: Option<Marks<'r>>,
+    /// Files that the marks say something about.
+    marked: FxHashMap<Vec<u8>, Option<bool>>,
     differ: Differ,
 }
 
 impl<'r> Worker<'r> {
-    pub fn new(repo: &'r Repository, packs: &'r Packs, rules: &'r Rules<'r>) -> Result<Self> {
-        let marks = rules.attributes.map(|tree| Marks::new(repo, tree)).transpose()?;
-        Ok(Self { reader: Reader::new(repo, packs), rules, marks, differ: Differ::default() })
+    pub fn new(reader: Reader<'r>, rules: &'r Rules<'r>) -> Self {
+        Self { reader, rules, marked: FxHashMap::default(), differ: Differ::default() }
     }
 
-    pub fn count(&mut self, files: Vec<(Vec<u8>, Kind, ObjectId)>) -> Result<Vec<File>> {
+    /// All code files of a commit, not yet counted.
+    pub fn list(&mut self, tree: ObjectId) -> Result<Vec<Uncounted>> {
+        let mut files = Vec::new();
+        self.compare_trees(None, Some(tree), &mut Vec::new(), &mut |change| {
+            if let Some((id, kind)) = change.new {
+                files.push((change.path.to_vec(), kind, id));
+            }
+        })?;
+        Ok(files)
+    }
+
+    pub fn count(&mut self, files: Vec<Uncounted>) -> Result<Vec<File>> {
         let mut counted = Vec::with_capacity(files.len());
         for (path, kind, id) in files {
             let short = Id::from(&*id);
@@ -78,7 +92,7 @@ impl<'r> Worker<'r> {
                 (Some((_, lines)), Kind::Code(language)) => (language, lines),
                 (Some(known), Kind::MaybeScript) => known,
                 (None, kind) => {
-                    let text = self.reader.read(&id)?;
+                    let text = self.reader.read_text(&id)?;
                     let Some(language) = language_of(kind, &text) else { continue };
                     (language, count_lines(&text))
                 }
@@ -113,7 +127,7 @@ impl<'r> Worker<'r> {
 
     fn load(&mut self, side: Option<(ObjectId, Kind)>) -> Result<Option<(Language, Object)>> {
         let Some((id, kind)) = side else { return Ok(None) };
-        let text = self.reader.read(&id)?;
+        let text = self.reader.read_text(&id)?;
         Ok(language_of(kind, &text).map(|language| (language, text)))
     }
 
@@ -184,8 +198,8 @@ impl<'r> Worker<'r> {
             None => Ok(Rc::default()),
         };
         let (old, new) = (load(old)?, load(new)?);
-        let repo = self.reader.repo();
-        let (mut olds, mut news) = (Entries::new(&old, repo), Entries::new(&new, repo));
+        let hash = self.reader.hash();
+        let (mut olds, mut news) = (Entries::new(&old, hash), Entries::new(&new, hash));
         let (mut a, mut b) = (olds.next(), news.next());
         loop {
             let order = match (&a, &b) {
@@ -209,12 +223,12 @@ impl<'r> Worker<'r> {
             }
             path.extend_from_slice(any.name);
             if any.is_folder() {
-                if self.marks.is_some() || !languages::is_foreign_folder(any.name) {
+                if !self.rules.marks.is_empty() || !languages::is_foreign_folder(any.name) {
                     let id = |entry: Option<Entry>| entry.map(|entry| entry.id.to_owned());
                     self.compare_trees(id(was), id(is), path, report)?;
                 }
             } else if let Some(kind) = languages::by_name(any.name)
-                && self.is_own(path, any.name)?
+                && self.is_own(path, any.name)
             {
                 let side = |entry: Option<Entry>| {
                     entry.filter(Entry::is_file).map(|entry| (entry.id.to_owned(), kind))
@@ -228,24 +242,32 @@ impl<'r> Worker<'r> {
         }
     }
 
-    fn is_own(&mut self, path: &[u8], name: &[u8]) -> Result<bool> {
-        use gix::glob::wildmatch::Mode;
+    fn is_own(&mut self, path: &[u8], name: &[u8]) -> bool {
+        use gix_glob::wildmatch::Mode;
         let excluded = |pattern: &String| {
-            gix::glob::wildmatch(pattern.as_str().into(), path.as_bstr(), Mode::empty())
+            gix_glob::wildmatch(pattern.as_str().into(), path.as_bstr(), Mode::empty())
         };
         if self.rules.exclude.iter().any(excluded) {
-            return Ok(false);
+            return false;
         }
-        if let Some(marks) = &mut self.marks {
-            if let Some(foreign) = marks.is_foreign(path)? {
-                return Ok(!foreign);
+        if !self.rules.marks.is_empty() {
+            let marked = match self.marked.get(path) {
+                Some(marked) => *marked,
+                None => {
+                    let marked = self.rules.marks.is_foreign(path);
+                    self.marked.insert(path.to_vec(), marked);
+                    marked
+                }
+            };
+            if let Some(foreign) = marked {
+                return !foreign;
             }
             let mut folders = path.split(|&byte| byte == b'/').rev().skip(1);
             if folders.any(languages::is_foreign_folder) {
-                return Ok(false);
+                return false;
             }
         }
-        Ok(!languages::is_generated(name))
+        !languages::is_generated(name)
     }
 }
 
@@ -346,66 +368,4 @@ fn pair_moved(went: &mut Vec<Single>, came: &mut Vec<Single>) -> Vec<(Single, Si
     }
     went.extend(old.into_iter().flatten());
     pairs
-}
-
-/// Marks in .gitattributes, which GitHub reads as well.
-struct Marks<'r> {
-    repo: &'r Repository,
-    stack: gix::worktree::Stack,
-    found: gix::attrs::search::Outcome,
-    known: FxHashMap<Vec<u8>, Option<bool>>,
-}
-
-impl<'r> Marks<'r> {
-    fn new(repo: &'r Repository, tree: ObjectId) -> Result<Self> {
-        use gix::worktree::stack::state::attributes::Source;
-        let index = repo.index_from_tree(&tree).map_err(problem)?;
-        let stack = repo.attributes_only(&index, Source::IdMapping).map_err(problem)?;
-        let found = stack.selected_attribute_matches(["linguist-generated", "linguist-vendored"]);
-        Ok(Self { repo, stack: stack.detach(), found, known: FxHashMap::default() })
-    }
-
-    /// `None` if the attributes say nothing about this file.
-    fn is_foreign(&mut self, path: &[u8]) -> Result<Option<bool>> {
-        use gix::attrs::StateRef;
-        if let Some(&known) = self.known.get(path) {
-            return Ok(known);
-        }
-        let mode = Some(gix::index::entry::Mode::FILE);
-        let place = self.stack.at_entry(path.as_bstr(), mode, &self.repo.objects);
-        place.map_err(problem)?.matching_attributes(&mut self.found);
-        let mut foreign = None;
-        for mark in self.found.iter_selected() {
-            let value = match mark.assignment.state {
-                StateRef::Unspecified => continue,
-                StateRef::Unset => false,
-                StateRef::Set => true,
-                StateRef::Value(value) => value.as_bstr() != "false",
-            };
-            foreign = Some(foreign.unwrap_or(false) || value);
-        }
-        self.known.insert(path.to_vec(), foreign);
-        Ok(foreign)
-    }
-}
-
-/// The tree itself if its .gitattributes mark generated or foreign files, and
-/// the ids of these .gitattributes.
-pub fn find_attributes(reader: &mut Reader, tree: ObjectId) -> Result<(Option<ObjectId>, Vec<Id>)> {
-    let mut marks = Vec::new();
-    // Such a file in a deep folder is rare, so the search ends at this depth.
-    const DEPTH: usize = 3;
-    let mut folders = vec![(tree, 0)];
-    while let Some((folder, depth)) = folders.pop() {
-        for entry in Entries::new(&reader.read(&folder)?, reader.repo()) {
-            if entry.is_folder() && depth < DEPTH {
-                folders.push((entry.id.to_owned(), depth + 1));
-            } else if entry.name == b".gitattributes"
-                && reader.read(entry.id)?.contains_str("linguist-")
-            {
-                marks.push(Id::from(entry.id));
-            }
-        }
-    }
-    Ok(((!marks.is_empty()).then_some(tree), marks))
 }

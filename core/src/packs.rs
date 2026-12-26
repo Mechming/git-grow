@@ -3,50 +3,88 @@
 //! Git stores most versions as changes to another one. A reader keeps every
 //! version that it unpacks, so that the next one is only a single step away.
 
-use crate::scan::{Result, problem};
-use gix::odb::pack::data::Entry;
-use gix::odb::pack::data::entry::Header;
-use gix::odb::pack::{data, index};
-use gix::{ObjectId, Repository, oid};
-use rustc_hash::FxHashMap;
+use crate::model::{Result, problem};
+use gix_hash::{Kind, ObjectId, oid};
+use gix_pack::data::Entry;
+use gix_pack::data::entry::Header;
+use gix_pack::{data, index};
+use rustc_hash::{FxHashMap, FxHashSet};
 use sirocco::{Format, inflate::Decoder};
 use std::hash::Hash;
-use std::path::Path;
+use std::ops::Deref;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 pub type Object = Rc<Vec<u8>>;
 
-/// The pack files, shared by all threads.
+/// The content of a file, from the disk or in memory.
+pub enum Bytes {
+    Mapped(gix_pack::MMap),
+    Memory(Vec<u8>),
+}
+
+impl Deref for Bytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Mapped(bytes) => bytes,
+            Self::Memory(bytes) => bytes,
+        }
+    }
+}
+
+enum Index {
+    File(Box<index::File<Bytes>>),
+    Memory(FxHashMap<ObjectId, u64>),
+}
+
+/// The pack files of a repository, shared by all threads.
 pub struct Packs {
-    packs: Vec<(index::File, data::File)>,
+    hash: Kind,
+    packs: Vec<(Index, data::File<Bytes>)>,
+    /// Commits where a clone with a limited depth ends.
+    pub ends: FxHashSet<ObjectId>,
+    /// Large files were left out on purpose. They count as empty.
+    pub without_large_files: bool,
 }
 
 impl Packs {
-    pub fn open(repo: &Repository) -> Self {
-        let folder = repo.common_dir().join("objects/pack");
-        let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        let mut paths: Vec<_> = files
-            .map(|file| (file.metadata().map_or(0, |data| data.len()), file.path()))
-            .filter(|(_, path)| path.extension().is_some_and(|ending| ending == "idx"))
-            .collect();
-        // Most objects are in the largest pack.
-        paths.sort_unstable_by(|a, b| b.cmp(a));
-        let hash = repo.object_hash();
-        let open = |path: &Path| {
-            let index = index::File::at(path, hash).ok()?;
-            Some((index, data::File::at(path.with_extension("pack"), hash).ok()?))
-        };
-        // Git finds the objects of files that cannot be opened here.
-        Self { packs: paths.iter().filter_map(|(_, path)| open(path)).collect() }
+    pub fn new(hash: Kind) -> Self {
+        Self { hash, packs: Vec::new(), ends: FxHashSet::default(), without_large_files: false }
+    }
+
+    /// Most objects should be in the first one.
+    pub fn add(&mut self, index: Bytes, pack: Bytes) -> Result<()> {
+        let index = index::File::from_data(index, PathBuf::new(), self.hash).map_err(problem)?;
+        self.push(Index::File(Box::new(index)), pack)
+    }
+
+    pub fn add_indexed(&mut self, index: FxHashMap<ObjectId, u64>, pack: Bytes) -> Result<()> {
+        self.push(Index::Memory(index), pack)
+    }
+
+    fn push(&mut self, index: Index, pack: Bytes) -> Result<()> {
+        let pack = data::File::from_data(pack, PathBuf::new(), self.hash).map_err(problem)?;
+        self.packs.push((index, pack));
+        Ok(())
     }
 
     fn find(&self, id: &oid) -> Option<Place> {
         let mut packs = self.packs.iter().enumerate();
         packs.find_map(|(pack, (index, _))| {
-            let at = index.lookup(id)?;
-            Some((pack as u32, index.pack_offset_at_index(at)))
+            let offset = match index {
+                Index::File(index) => index.pack_offset_at_index(index.lookup(id)?),
+                Index::Memory(index) => *index.get(id)?,
+            };
+            Some((pack as u32, offset))
         })
     }
+}
+
+/// Finds objects that are not in one of the pack files.
+pub trait Loose {
+    fn read(&self, id: &oid) -> Result<Option<Vec<u8>>>;
 }
 
 /// Pack file and position in it.
@@ -54,8 +92,8 @@ type Place = (u32, u64);
 
 /// Reads objects for one thread.
 pub struct Reader<'r> {
-    repo: &'r Repository,
     packs: &'r Packs,
+    others: &'r dyn Loose,
     packed: Cache<Place>,
     /// Objects that are not in one of the pack files.
     loose: Cache<ObjectId>,
@@ -67,10 +105,10 @@ pub struct Reader<'r> {
 const MEMORY: usize = 64 << 20;
 
 impl<'r> Reader<'r> {
-    pub fn new(repo: &'r Repository, packs: &'r Packs) -> Self {
+    pub fn new(packs: &'r Packs, others: &'r dyn Loose) -> Self {
         Self {
-            repo,
             packs,
+            others,
             packed: Cache::new(MEMORY),
             loose: Cache::new(MEMORY / 8),
             decoder: Decoder::new(Format::Zlib),
@@ -79,30 +117,42 @@ impl<'r> Reader<'r> {
         }
     }
 
-    pub fn repo(&self) -> &'r Repository {
-        self.repo
+    pub fn hash(&self) -> Kind {
+        self.packs.hash
+    }
+
+    /// Whether a clone with a limited depth ends at this commit.
+    pub fn is_end(&self, commit: &oid) -> bool {
+        self.packs.ends.contains(commit)
     }
 
     pub fn read(&mut self, id: &oid) -> Result<Object> {
-        match self.packs.find(id) {
-            Some(place) => self.unpack(place),
-            None => self.read_loose(id),
+        self.find(id)?.ok_or_else(|| {
+            format!("Object {id} is missing. Partial clones do not have the whole history.")
+        })
+    }
+
+    /// The content of a file.
+    pub fn read_text(&mut self, id: &oid) -> Result<Object> {
+        match self.find(id)? {
+            None if self.packs.without_large_files => Ok(Object::default()),
+            None => self.read(id),
+            Some(text) => Ok(text),
         }
     }
 
-    fn read_loose(&mut self, id: &oid) -> Result<Object> {
-        use gix::objs::Find;
+    fn find(&mut self, id: &oid) -> Result<Option<Object>> {
+        if let Some(place) = self.packs.find(id) {
+            return self.unpack(place).map(Some);
+        }
         let id = id.to_owned();
         if let Some(object) = self.loose.get(&id) {
-            return Ok(object);
+            return Ok(Some(object));
         }
-        let mut buffer = Vec::new();
-        let found = self.repo.objects.try_find(&id, &mut buffer).map_err(problem)?;
-        let object = found.ok_or_else(|| {
-            format!("Object {id} is missing. Partial clones do not have the whole history.")
-        })?;
-        let object = Rc::new(object.data.to_vec());
-        self.loose.put(id, &object);
+        let object = self.others.read(&id)?.map(Rc::new);
+        if let Some(object) = &object {
+            self.loose.put(id, object);
+        }
         Ok(object)
     }
 
@@ -124,7 +174,9 @@ impl<'r> Reader<'r> {
                     Some(base) => base,
                     None => {
                         self.steps.push((here, start, size));
-                        break self.read_loose(&base_id)?;
+                        // Reading an object outside of the packs keeps the steps.
+                        let base = self.others.read(&base_id)?;
+                        break Rc::new(base.ok_or_else(broken)?);
                     }
                 },
                 _ => {
@@ -170,12 +222,12 @@ impl<'r> Reader<'r> {
     }
 }
 
-fn broken() -> String {
+pub(crate) fn broken() -> String {
     "A pack file of this repository is damaged. `git fsck` tells more.".into()
 }
 
 /// Builds a version from its base: https://git-scm.com/docs/pack-format
-fn apply(base: &[u8], delta: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn apply(base: &[u8], delta: &[u8]) -> Option<Vec<u8>> {
     let mut delta = delta.iter();
     let mut size = || {
         let (mut size, mut shift) = (0usize, 0);

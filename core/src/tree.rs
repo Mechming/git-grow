@@ -1,6 +1,6 @@
 //! The entries of a folder in Git.
 
-use gix::{Repository, oid};
+use gix_hash::{Kind, oid};
 use std::cmp::Ordering;
 
 /// The entries of a folder, straight from the bytes of the object.
@@ -16,8 +16,8 @@ pub struct Entry<'a> {
 }
 
 impl<'a> Entries<'a> {
-    pub fn new(data: &'a [u8], repo: &Repository) -> Self {
-        Self { rest: data, id_length: repo.object_hash().len_in_bytes() }
+    pub fn new(data: &'a [u8], hash: Kind) -> Self {
+        Self { rest: data, id_length: hash.len_in_bytes() }
     }
 }
 

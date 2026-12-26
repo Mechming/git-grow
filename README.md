@@ -1,15 +1,19 @@
 # repo-stats
 
-Shows how the code of a Git repository grew, in the terminal. It needs no account and nothing leaves the computer.
+Shows how the code of a Git repository grew, in the terminal and [in the browser](https://mechming.github.io/repo-stats/). It needs no account.
 
 - **Growth:** lines of code by language over time, and the lines added and removed
 - **Rhythm:** commits by day, weekday and hour
 - **Commits:** all commits by size or time, linked to GitHub, GitLab or Codeberg
 - **Files:** a map of all folders and files that you can walk through
 
-The same statistics are available as a web page that works offline.
+## In the browser
 
-## Use
+Open [mechming.github.io/repo-stats](https://mechming.github.io/repo-stats/) and enter a public repository on GitHub, GitLab or Codeberg, or drop the folder of a repository from your computer. The same Rust engine as in the terminal then runs in the browser. Links such as `mechming.github.io/repo-stats/#django/django` open a repository directly.
+
+Folders from your computer stay there. Browsers may not download from GitHub directly, so public repositories come through the [free proxy of isomorphic-git](https://github.com/isomorphic-git/cors-proxy), which sees which repository you open. Files above 1 MB are left out, and of very large repositories only the newest part is read.
+
+## In the terminal
 
 Install it with [Rust](https://rustup.rs):
 
@@ -40,7 +44,8 @@ The mouse works as well.
 |---|---|
 | `-b`, `--branch NAME` | Read this branch or commit instead of the main branch of `origin` |
 | `-x`, `--exclude GLOB` | Leave out files, such as `'assets/*'`. Can be repeated |
-| `--html[=FILE]` | Write the web page and open it |
+| `--html[=FILE]` | Write everything as a web page that works offline, and open it |
+| `--json` | Print everything as JSON |
 | `-p`, `--plain` | Print a summary, which also happens without a terminal |
 | `--no-open` | Do not open a browser |
 | `--no-fetch` | Do not fetch the branch first |
@@ -60,12 +65,14 @@ A moved file adds nothing, only the lines that changed on the way count. Merges 
 
 ## Speed
 
-Measured on a small computer with two cores (Intel i3-8109U):
+Measured in the terminal on a small computer with two cores:
 
 | Repository | Lines | Commits | First time | Later |
 |---|---|---|---|---|
 | ripgrep | 60,918 | 2,320 | 0.05 s | 0.003 s |
-| Django | 551,001 | 34,619 | 1.1 s | 0.015 s |
+| Django | 551,001 | 34,619 | 1.0 s | 0.015 s |
+
+In the browser, where only one core works, ripgrep takes 0.3 s and Django 6 s after the download.
 
 `git log --numstat` alone takes 19 seconds for Django. These things make the difference:
 
@@ -78,18 +85,26 @@ The numbers are the smallest possible ones, the same as those of `git log --mini
 
 ## Development
 
-| File | Content |
+| Folder | Content |
 |---|---|
-| [scan.rs](src/scan.rs) | Reads the history on all cores, described at its top |
-| [history.rs](src/history.rs), [compare.rs](src/compare.rs), [diff.rs](src/diff.rs) | Walk along the commits, find changed files, count changed lines |
-| [packs.rs](src/packs.rs) | Reads objects from pack files |
-| [source.rs](src/source.rs) | Chooses the branch, fetches it and saves results |
-| [data.rs](src/data.rs) | Calculates what the interface and the page show |
-| [ui](src/ui) | The interface, one file for each view |
-| [page.html](src/page.html) | The web page |
+| [core](core/src) | The engine: walks along the commits, finds changed files, counts lines. It knows no files, threads or time zones, so it runs everywhere |
+| [src](src) | The program for the terminal. [scan.rs](src/scan.rs) runs the engine on all cores, [source.rs](src/source.rs) fetches and saves, [ui](src/ui) has one file for each view |
+| [web](web/src) | The engine for the browser: downloads like Git and runs the engine in one thread |
+| [site](site) | The website. [dashboard.js](site/dashboard.js) also makes the page of `--html` |
+| [gallery](gallery) | The examples on the website. Add a line to [repositories.txt](gallery/repositories.txt) for another one |
 
 ```sh
-cargo test
-cargo clippy --all-targets
+cargo test --workspace
+cargo clippy --workspace --all-targets
 cargo run --release -- ~/some/project
 ```
+
+This puts the website into `dist`. It needs Node.js and `rustup target add wasm32-unknown-unknown`. Show it with any local web server.
+
+```sh
+cargo build --release
+sh site/build.sh dist
+node gallery/build.mjs target/release/repo-stats dist/data
+```
+
+GitHub does the same after every change on `main` and once a week, see the [workflow](.github/workflows/pages.yml).

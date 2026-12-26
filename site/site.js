@@ -1,0 +1,333 @@
+// The start page: finds the repository and gives it to the worker.
+
+import { dashboard } from "./dashboard.js";
+
+const $ = id => document.getElementById(id);
+const PROXY = "https://cors.isomorphic-git.org/";
+const HOSTS = ["github.com", "gitlab.com", "codeberg.org"];
+/** Above this size in KB only a part of the history is loaded. */
+const LARGE = 400_000, PART = 2000;
+
+let worker = null, view = null, gallery = [];
+
+// ------------------------------------------------------------- addresses
+
+/** Host and path of anything that people paste, or null. */
+function parse(text) {
+  text = text.trim().replace(/^(\w+:\/\/|git@)/, "").replace(/^[^@/]*@/, "").replace(":", "/").replace(/[?#].*$/, "");
+  let [host, ...path] = text.split("/").filter(Boolean);
+  host = host?.replace(/^www\./, "");
+  if (!HOSTS.includes(host)) {
+    // Without a known host it has to be the short form for GitHub.
+    if (path.length !== 1) return null;
+    [host, path] = ["github.com", [host, ...path]];
+  }
+  // Links into a repository work as well.
+  if (host !== "gitlab.com") path = path.slice(0, 2);
+  const end = path.indexOf("-");
+  if (end > 0) path = path.slice(0, end);
+  path = path.map(part => part.replace(/\.git$/, ""));
+  return path.length >= 2 && path.every(part => /^[\w.-]+$/.test(part) && !/^\.+$/.test(part)) ? { host, path: path.join("/") } : null;
+}
+const hash = ({ host, path }) => (host === "github.com" ? "" : `${host}/`) + path;
+
+// ----------------------------------------------------------------- views
+
+function stop() {
+  worker?.terminate();
+  view?.close();
+  [worker, view] = [null, null];
+}
+function home(problem = "") {
+  stop();
+  $("home").hidden = false;
+  $("result").hidden = true;
+  $("problem").textContent = problem;
+  document.title = "repo-stats";
+}
+function status(text, part) {
+  $("status").querySelector("p").textContent = text;
+  const bar = $("status").querySelector("progress");
+  if (part == null) bar.removeAttribute("value");
+  else bar.value = part;
+}
+function waitFor(name) {
+  stop();
+  $("home").hidden = true;
+  $("result").hidden = false;
+  $("status").hidden = false;
+  $("status").classList.remove("small");
+  $("status").querySelector("h1").textContent = name;
+  $("note").replaceChildren();
+  document.title = `${name} | repo-stats`;
+  status("Connecting");
+  scrollTo(0, 0);
+}
+function show(data, finished) {
+  if (view) view.show(data, { animate: false });
+  else view = dashboard($("statistics"), data, { animate: finished });
+  $("status").classList.add("small");
+  $("status").hidden = finished;
+}
+
+const million = size => `${(size / 1e6).toFixed(1)} MB`;
+const number = n => n.toLocaleString("en-US");
+const STEPS = {
+  connect: () => ["Connecting"],
+  download: size => [`Downloading, ${million(size)} so far`],
+  unpack: (done, all) => [`Unpacking ${number(all)} objects`, all && done / all],
+  read: (done, all) => [all ? `Reading ${number(all)} commits` : "Counting lines", all ? done / all : null],
+};
+
+/** Starts the engine. `folder` answers its questions about files. */
+function work(job, folder) {
+  worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
+  const current = worker;
+  worker.onmessage = async ({ data }) => {
+    if (current !== worker) return;
+    if (data.ask) {
+      const answer = await (data.ask === "file" ? folder.file(data.path) : folder.list(data.path)).catch(() => data.ask === "file" ? null : []);
+      current.postMessage({ question: data.question, answer });
+    } else if (data.step) {
+      status(...STEPS[data.step](data.done, data.all));
+    } else if (data.json) {
+      show(JSON.parse(new TextDecoder().decode(data.json)), Boolean(data.finished));
+      if (data.finished) stopWorker();
+    } else if (data.failed) {
+      fail(data.failed);
+    }
+  };
+  worker.onerror = () => fail("The engine did not start. This page needs a current browser.");
+  worker.postMessage(job);
+}
+function stopWorker() {
+  worker?.terminate();
+  worker = null;
+}
+function fail(message) {
+  history.replaceState(null, "", location.pathname);
+  home(message);
+}
+
+// ---------------------------------------------------------- repositories
+
+async function openRemote(place, fresh = false) {
+  const { host, path } = place;
+  waitFor(path);
+  const ready = !fresh && host === "github.com" && gallery.find(entry => entry.name.toLowerCase() === path.toLowerCase());
+  const here = location.hash;
+  if (ready) {
+    try {
+      const data = await (await fetch(`data/${ready.file}`)).json();
+      if (location.hash !== here) return;
+      show(data, true);
+      const again = Object.assign(document.createElement("a"), { href: here, textContent: "Read it again now" });
+      again.addEventListener("click", event => { event.preventDefault(); openRemote(place, true); });
+      $("note").append(`Calculated on ${ready.date}. `, again);
+      return;
+    } catch { /* The live way still works. */ }
+  }
+  let depth = 0, name = path;
+  if (host === "github.com") {
+    // Only to be helpful: without an answer the download starts anyway.
+    try {
+      const answer = await fetch(`https://api.github.com/repos/${path}`);
+      if (location.hash !== here) return;
+      if (answer.status === 404) return fail(`There is no public repository ${path} on GitHub.`);
+      const about = await answer.json();
+      name = about.full_name ?? path;
+      if (about.size > LARGE) {
+        depth = PART;
+        $("note").textContent = `This repository is very large, so only its newest ${number(PART)} steps are read. Older code counts as added at the start.`;
+      }
+    } catch { /* See above. */ }
+    if (location.hash !== here) return;
+  }
+  const web = `https://${host}/${name}${host === "gitlab.com" ? "/-" : ""}/commit/`;
+  work({ url: `${PROXY}${host}/${name}.git`, name, web, depth });
+}
+
+/** Files of a folder that was dropped, chosen or listed by the browser. */
+const promise = run => new Promise((resolve, reject) => run(resolve, reject));
+const dropped = root => ({
+  file: async path => promise((yes, no) => root.getFile(path, {}, entry => entry.file(yes, no), no)),
+  list: async path => {
+    const folder = await promise((yes, no) => root.getDirectory(path, {}, yes, no));
+    const reader = folder.createReader(), names = [];
+    // It gives them in portions.
+    for (;;) {
+      const entries = await promise((yes, no) => reader.readEntries(yes, no));
+      if (!entries.length) return names;
+      names.push(...entries.map(entry => entry.name));
+    }
+  },
+});
+const chosen = root => {
+  const folder = async parts => {
+    let at = root;
+    for (const part of parts) at = await at.getDirectoryHandle(part);
+    return at;
+  };
+  return {
+    file: async path => {
+      const parts = path.split("/"), name = parts.pop();
+      return (await (await folder(parts)).getFileHandle(name)).getFile();
+    },
+    list: async path => {
+      const names = [];
+      for await (const name of (await folder(path.split("/"))).keys()) names.push(name);
+      return names;
+    },
+  };
+};
+const listed = (files, prefix) => {
+  const all = new Map(files.map(file => [file.webkitRelativePath, file]));
+  return {
+    file: async path => all.get(prefix + path) ?? null,
+    list: async path => {
+      const start = `${prefix}${path}/`, names = new Set();
+      for (const name of all.keys()) if (name.startsWith(start)) names.add(name.slice(start.length).split("/")[0]);
+      return [...names];
+    },
+  };
+};
+
+function openFolder(name, folder) {
+  history.replaceState(null, "", location.pathname);
+  waitFor(name);
+  work({ name }, folder);
+}
+const NO_REPOSITORY = "This folder has no .git folder. Choose the main folder of a repository.";
+
+async function openDropped(entry) {
+  if (!entry?.isDirectory) return home("Drop a folder, not a file.");
+  const inner = await promise(yes => entry.getDirectory(".git", {}, yes, () => yes(null)));
+  if (inner) return openFolder(entry.name, dropped(inner));
+  const bare = await promise(yes => entry.getFile("HEAD", {}, yes, () => yes(null)));
+  if (bare) return openFolder(entry.name, dropped(entry));
+  home(NO_REPOSITORY);
+}
+
+$("choose").addEventListener("click", async () => {
+  if (!window.showDirectoryPicker) return $("files").click();
+  let root;
+  try { root = await showDirectoryPicker(); } catch { return; }
+  try {
+    const inner = root.name === ".git" ? root : await root.getDirectoryHandle(".git");
+    openFolder(root.name, chosen(inner));
+  } catch { home(NO_REPOSITORY); }
+});
+$("files").addEventListener("change", event => {
+  const files = [...event.target.files];
+  const head = files.find(file => /^[^/]+\/(\.git\/)?HEAD$/.test(file.webkitRelativePath));
+  if (!head) return home(NO_REPOSITORY);
+  openFolder(head.webkitRelativePath.split("/")[0], listed(files, head.webkitRelativePath.slice(0, -4)));
+  event.target.value = "";
+});
+
+let inside = 0;
+addEventListener("dragenter", event => { event.preventDefault(); inside++; document.body.classList.add("dragging"); });
+addEventListener("dragleave", () => { if (--inside <= 0) document.body.classList.remove("dragging"); });
+addEventListener("dragover", event => event.preventDefault());
+addEventListener("drop", event => {
+  event.preventDefault();
+  inside = 0;
+  document.body.classList.remove("dragging");
+  const item = event.dataTransfer.items[0];
+  if (item?.kind === "file") openDropped(item.webkitGetAsEntry());
+});
+
+// ------------------------------------------------------------ start page
+
+$("open").addEventListener("submit", event => {
+  event.preventDefault();
+  const place = parse($("address").value);
+  if (!place) {
+    $("problem").textContent = "Enter a public repository such as github.com/BurntSushi/ripgrep. GitHub, GitLab and Codeberg work.";
+    return;
+  }
+  const next = `#${hash(place)}`;
+  if (next === location.hash) openRemote(place);
+  else location.hash = next;
+});
+
+function route() {
+  const text = decodeURIComponent(location.hash.slice(1));
+  if (!text) return home();
+  const place = parse(text);
+  if (place) openRemote(place);
+  else home("This address is not a repository.");
+}
+
+function card(entry) {
+  const link = Object.assign(document.createElement("a"), { className: "card", href: `#${entry.name}` });
+  const words = document.createElement("div");
+  const [owner, name] = entry.name.split("/");
+  const line = (tag, text) => words.append(Object.assign(document.createElement(tag), { textContent: text }));
+  line("span", owner);
+  line("b", name);
+  line("span", `${number(entry.lines)} lines, ${number(entry.commits)} commits since ${entry.since}`);
+  const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  chart.setAttribute("viewBox", "0 0 100 100");
+  chart.setAttribute("preserveAspectRatio", "none");
+  chart.setAttribute("aria-hidden", "true");
+  const total = sizes => sizes.reduce((a, b) => a + b, 0), top = Math.max(...entry.growth.map(total)) * 1.08;
+  const edge = n => entry.growth.map((sizes, i) => `${i / (entry.growth.length - 1) * 100} ${100 - total(sizes.slice(0, n)) / top * 100}`);
+  entry.languages.forEach((language, i) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M${[...edge(i + 1), ...edge(i).reverse()].join("L")}Z`);
+    path.setAttribute("fill", language === "Other" ? "var(--other)" : `var(--c${i})`);
+    chart.append(path);
+  });
+  link.append(words, chart);
+  return link;
+}
+
+/** Real commits behind the title. They appear one after the other. */
+function stars({ name, dots }) {
+  const canvas = $("stars"), context = canvas.getContext("2d"), scale = devicePixelRatio || 1;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const probe = document.body.appendChild(document.createElement("i"));
+  const colors = [0, 1, 2, 3, 4, -1].map(i => {
+    probe.style.color = i < 0 ? "var(--other)" : `var(--c${i})`;
+    return getComputedStyle(probe).color;
+  });
+  probe.remove();
+  const start = performance.now();
+  let next = 0, size = "";
+  const draw = now => {
+    if ($("home").hidden) return void requestAnimationFrame(draw);
+    const { clientWidth: W, clientHeight: H } = canvas;
+    if (size !== `${W} ${H}`) {
+      size = `${W} ${H}`;
+      [canvas.width, canvas.height, next] = [W * scale, H * scale, 0];
+      context.scale(scale, scale);
+      context.globalAlpha = .5;
+      context.globalCompositeOperation = matchMedia("(prefers-color-scheme: dark)").matches ? "lighter" : "multiply";
+    }
+    const until = calm ? dots.length : Math.min(dots.length, (now - start) / 7000 * dots.length);
+    for (; next < until; next++) {
+      const [x, y, r, language] = dots[next];
+      context.fillStyle = colors.at(language);
+      context.beginPath();
+      context.arc(x / 1000 * W, y / 1000 * H, r / 10 * Math.min(1, .35 + W / 1400), 0, 7);
+      context.fill();
+    }
+    // Later frames only notice a new size of the window.
+    if (next < dots.length) requestAnimationFrame(draw);
+    else setTimeout(() => requestAnimationFrame(draw), 400);
+  };
+  requestAnimationFrame(draw);
+  $("source").textContent = `Behind the title: the commits of ${name}`;
+}
+
+try {
+  const data = await (await fetch("data/index.json")).json();
+  gallery = data.repositories;
+  $("cards").append(...gallery.map(card));
+  stars(data.stars);
+} catch {
+  document.querySelector(".gallery").hidden = true;
+}
+addEventListener("hashchange", route);
+route();

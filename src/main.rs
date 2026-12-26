@@ -1,23 +1,17 @@
 //! Shows how the code of a Git repository grew.
 
-mod compare;
-mod data;
-mod diff;
-mod history;
-mod languages;
-mod packs;
 mod page;
 mod queue;
 mod scan;
 mod source;
 #[cfg(test)]
 mod testing;
-mod tree;
 mod ui;
 
 use clap::Parser;
-use data::{Data, full, plural};
-use scan::Result;
+use model::Result;
+use repo_stats_core::data::{Data, full, plural};
+use repo_stats_core::{data, model};
 use source::{News, Source};
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -48,6 +42,9 @@ struct Options {
     /// Write a page for the browser and open it
     #[arg(long, value_name = "FILE")]
     html: Option<Option<PathBuf>>,
+    /// Print the statistics as JSON
+    #[arg(long)]
+    json: bool,
     /// Print a summary instead of opening the interface
     #[arg(short, long)]
     plain: bool,
@@ -74,7 +71,7 @@ fn run(options: Options) -> Result<()> {
     // Without these the interface would open for a moment and close again.
     source.tip()?;
     let terminal = std::io::stdout().is_terminal() && std::io::stdin().is_terminal();
-    if options.html.is_none() && !options.plain && terminal {
+    if options.html.is_none() && !options.plain && !options.json && terminal {
         return ui::run(source, !options.no_fetch);
     }
 
@@ -82,7 +79,9 @@ fn run(options: Options) -> Result<()> {
     if data.files.is_empty() && data.steps.iter().all(|step| step.sizes == [0; data::GROUPS]) {
         return Err("There is no code in this repository that repo-stats knows.".into());
     }
-    if let Some(to) = options.html {
+    if options.json {
+        println!("{}", page::json(&data, &source)?);
+    } else if let Some(to) = options.html {
         let path = page::write(&data, &source, to.as_deref())?;
         println!("{}", path.display());
         if !options.no_open {
@@ -92,6 +91,13 @@ fn run(options: Options) -> Result<()> {
         print_summary(&data, &source);
     }
     Ok(())
+}
+
+/// Seconds that the clock of this computer is ahead of UTC at a time.
+fn clock_offset(seconds: i64) -> i64 {
+    use chrono::{Offset, TimeZone};
+    let time = chrono::Local.timestamp_opt(seconds, 0).earliest();
+    time.map_or(0, |time| time.offset().fix().local_minus_utc().into())
 }
 
 /// Reads everything before it returns.
@@ -109,13 +115,13 @@ fn read(source: &Source, fetch: bool) -> Result<Data> {
         }
     });
     let (mut data, problem) = state.into_inner().expect("the other thread did not stop");
-    data.update_steps();
+    data.update_steps(clock_offset);
     problem.map_or(Ok(data), Err)
 }
 
 fn print_summary(data: &Data, source: &Source) {
     let sum =
-        |lines: fn(&scan::Commit) -> u32| data.work().map(|c| i64::from(lines(c))).sum::<i64>();
+        |lines: fn(&model::Commit) -> u32| data.work().map(|c| i64::from(lines(c))).sum::<i64>();
     println!("{} on {}", source.name, source.branch);
     println!("{} of code", plural(data.total(), "line"));
     let commits = plural(data.work().count() as i64, "commit");

@@ -1,0 +1,8 @@
+BurntSushi/ripgrep
+django/django
+redis/redis
+sveltejs/svelte
+tokio-rs/tokio
+pallets/flask
+ratatui/ratatui
+sharkdp/bat

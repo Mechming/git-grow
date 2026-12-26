@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cors.isomorphic-git.org https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Watch the code of any Git repository grow: lines by language, every commit, and where the code is now.">
+<meta name="color-scheme" content="light dark">
+<title>repo-stats</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<nav>
+  <a href="#" class="brand"><img src="icon.svg" alt="" width="22" height="22">repo-stats</a>
+  <a href="https://github.com/Mechming/repo-stats">Source and terminal app</a>
+</nav>
+
+<main id="home">
+  <div class="hero">
+    <canvas id="stars" aria-hidden="true"></canvas>
+    <div class="words">
+      <h1>Watch code grow</h1>
+      <p>Every line and every commit of a Git repository, counted in your browser.</p>
+      <form id="open" novalidate>
+        <input id="address" name="address" aria-label="Repository" placeholder="github.com/owner/repository" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button type="submit">Show</button>
+      </form>
+      <p id="problem" role="alert"></p>
+      <p class="folder">or drop a folder from your computer here, or <button type="button" id="choose">choose one</button>. It stays on your computer.</p>
+    </div>
+    <p id="source"></p>
+  </div>
+  <section class="gallery" aria-labelledby="gallery-title">
+    <h2 id="gallery-title">Have a look at these</h2>
+    <div id="cards"></div>
+  </section>
+  <footer>
+    <p>Browsers may not download from GitHub, GitLab or Codeberg directly. Public repositories come through the <a href="https://github.com/isomorphic-git/cors-proxy">free proxy of isomorphic-git</a>, which sees which repository you open. Files above 1 MB are left out.</p>
+  </footer>
+</main>
+
+<main id="result" hidden>
+  <div id="status" role="status">
+    <h1></h1>
+    <p></p>
+    <progress max="1"></progress>
+  </div>
+  <p id="note"></p>
+  <div id="statistics"></div>
+</main>
+<div id="drop" aria-hidden="true"><b>Drop the folder of a repository</b></div>
+<input type="file" id="files" webkitdirectory hidden>
+</body>
+</html>

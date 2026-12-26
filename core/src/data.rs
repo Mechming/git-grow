@@ -2,8 +2,8 @@
 //! and commits. Works at any time while the history is still being read.
 
 use crate::languages::{self, LANGUAGES, Language};
-use crate::scan::{Commit, File, Progress};
-use chrono::{DateTime, Datelike, Local, Offset, TimeZone};
+use crate::model::{Commit, File, Progress};
+use chrono::{DateTime, Datelike};
 
 pub const HOUR: i64 = 3600;
 pub const DAY: i64 = 24 * HOUR;
@@ -46,8 +46,9 @@ impl Data {
         }
     }
 
-    /// Calculates the size at every step, back from the size of today.
-    pub fn update_steps(&mut self) {
+    /// Calculates the size at every step, back from the size of today. `offset`
+    /// is the difference between the local clock and UTC at a time in seconds.
+    pub fn update_steps(&mut self, offset: impl Fn(i64) -> i64) {
         if self.complete {
             // Languages that only existed in the past deserve a color as well.
             let mut size = self.sizes_now();
@@ -68,7 +69,7 @@ impl Data {
         let mut latest = i64::MAX;
         for (at, commit) in self.commits.iter().enumerate().filter(|(_, commit)| commit.step) {
             // Clocks can be wrong, but the order of the steps is known.
-            latest = latest.min(on_local_clock(commit.committed));
+            latest = latest.min(commit.committed + offset(commit.committed));
             self.steps.push(Step { time: latest, sizes, commit: at });
             for &(language, lines) in &commit.growth {
                 sizes[self.group[language as usize] as usize] -= i64::from(lines);
@@ -124,11 +125,6 @@ impl Data {
         };
         Some((times().min()?, times().max()?))
     }
-}
-
-pub fn on_local_clock(seconds: i64) -> i64 {
-    let offset = Local.timestamp_opt(seconds, 0).earliest().map(|time| time.offset().fix());
-    seconds + offset.map_or(0, |offset| i64::from(offset.local_minus_utc()))
 }
 
 /// Times are already on the right clock, so they are read as if they were UTC.

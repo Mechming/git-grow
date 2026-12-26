@@ -8,8 +8,8 @@ mod rhythm;
 mod theme;
 
 use crate::data::{self, Bucket, DAY, Data, HOUR, Unit, date, full, plural};
+use crate::model::Result;
 use crate::page;
-use crate::scan::Result;
 use crate::source::{self, News, Source};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use ratatui::Frame;
@@ -203,7 +203,7 @@ impl App {
             News::Progress(progress) => {
                 self.next.as_mut().unwrap_or(&mut self.data).add(progress);
                 if self.next.is_none() {
-                    self.data.update_steps();
+                    self.data.update_steps(crate::clock_offset);
                     if self.data.commits.is_empty() {
                         self.files.build(&self.data);
                     }
@@ -219,7 +219,7 @@ impl App {
                     self.data = next;
                 }
                 self.data.complete = true;
-                self.data.update_steps();
+                self.data.update_steps(crate::clock_offset);
                 self.took.get_or_insert(took);
                 self.files.build(&self.data);
                 self.summary.key = None;

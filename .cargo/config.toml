@@ -1,0 +1,4 @@
+# All browsers since 2023 have these instructions, which speed up the search
+# for line breaks.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
