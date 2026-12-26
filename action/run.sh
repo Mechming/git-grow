@@ -19,7 +19,8 @@ releases=https://github.com/Mechming/repo-stats/releases/download
 mkdir -p "$folder"
 if curl --fail --silent --show-error --location --retry 3 \
   --output "$folder/program.tar.gz" "$releases/v$version/$name.tar.gz"; then
-  tar -xzf "$folder/program.tar.gz" -C "$folder"
+  # Not with the whole path, because tar takes the D: of Windows for a computer.
+  (cd "$folder" && tar -xzf program.tar.gz)
   program="$folder/repo-stats"
 else
   echo "There is no finished program for this version and system, so it is built now."

@@ -36,10 +36,11 @@ jobs:
           rustup toolchain install --profile minimal
           rustup target add "$TARGET"
           cargo build --locked --release --target "$TARGET"
-          cd "target/$TARGET/release"
+          folder="target/$TARGET/release"
           file=repo-stats
-          [[ -f repo-stats.exe ]] && file=repo-stats.exe
-          tar -czf "$GITHUB_WORKSPACE/$NAME.tar.gz" "$file"
+          if [[ -f "$folder/repo-stats.exe" ]]; then file=repo-stats.exe; fi
+          # Only relative paths, because tar takes the D: of Windows for a computer.
+          tar -czf "$NAME.tar.gz" -C "$folder" "$file"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
