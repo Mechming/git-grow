@@ -20,7 +20,7 @@
 <link rel="stylesheet" href="dashboard.css">
 <link rel="stylesheet" href="site.css">
 <script type="module" src="site.js"></script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "git-grow", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Web", "url": "https://mechming.github.io/git-grow/", "license": "https://opensource.org/license/mit", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "git-grow", "alternateName": "git grow", "description": "Lines of code over time by language and every commit of any Git repository, in the browser, the terminal, a README and a GitHub profile", "sameAs": "https://github.com/Mechming/git-grow", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Web", "url": "https://mechming.github.io/git-grow/", "license": "https://opensource.org/license/mit", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <nav>
@@ -31,7 +31,7 @@
   </div>
 </nav>
 
-<main id="home">
+<main id="home"{{START}}>
   <div class="hero">
     <canvas id="stars" aria-hidden="true"></canvas>
     <div id="marks" aria-hidden="true"></div>
@@ -53,7 +53,7 @@
   </div>
   <section class="gallery" aria-labelledby="gallery-title">
     <h2 id="gallery-title">Have a look at these</h2>
-    <div id="cards"></div>
+    <div id="cards">{{CARDS}}</div>
   </section>
   <section class="setup" aria-labelledby="setup-title">
     <h2 id="setup-title">Put it on your own GitHub</h2>
@@ -93,8 +93,8 @@ git grow</code></pre>
   </footer>
 </main>
 
-<main id="result" hidden>
-  <div id="status" role="status">
+<main id="result"{{RESULT}}>
+  <div id="status" role="status" hidden>
     <h1></h1>
     <p></p>
     <progress max="1"></progress>

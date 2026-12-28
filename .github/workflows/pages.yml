@@ -54,3 +54,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+      # Bing and others then read the pages again, and DuckDuckGo takes them from
+      # Bing. Google has nothing like it. The website works without it.
+      - name: Tell the search engines
+        if: github.repository == 'Mechming/git-grow'
+        continue-on-error: true
+        env:
+          PAGE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          get() { curl --fail --silent --show-error --max-time 20 --retry 5 --retry-all-errors "$PAGE$1"; }
+          key=$(get indexnow.txt)
+          get sitemap.xml | grep -o '<loc>[^<]*' | cut -c 6- |
+            jq --raw-input --null-input --arg page "$PAGE" --arg key "$key" \
+              '{host: ($page | split("/")[2]), $key, keyLocation: "\($page)indexnow.txt", urlList: [inputs]}' |
+            curl --fail-with-body --silent --show-error --max-time 20 --write-out 'Answer %{http_code}\n' \
+              --header 'Content-Type: application/json; charset=utf-8' --data @- https://api.indexnow.org/indexnow

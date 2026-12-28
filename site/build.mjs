@@ -28,16 +28,26 @@ const date = today.toLocaleDateString("en-GB", { day: "numeric", month: "long", 
 const template = await readFile(here("index.html"), "utf8");
 
 /** The page with other words for search engines and previews. */
-function page({ title, description, path, preview, content = "" }) {
+function page({ title, description, path, preview, cards, content = "" }) {
   const values = {
     BASE: new URL(ADDRESS).pathname,
     TITLE: escape(title),
     DESCRIPTION: escape(description),
     ADDRESS: ADDRESS + path,
     PREVIEW: ADDRESS + preview,
+    CARDS: cards,
     CONTENT: content,
+    // Without scripts a search engine sees the example and not the start page.
+    START: content && " hidden",
+    RESULT: content ? "" : " hidden",
   };
   return template.replace(/\{\{([A-Z]+)\}\}/g, (_, name) => values[name]);
+}
+
+/** The link to an example. The website draws the chart into it. */
+function card({ name, lines, commits, since }) {
+  const [owner, repository] = name.split("/");
+  return `<a class="card" href="${name}/"><div><span>${owner}</span><b>${repository}</b><span>${number(lines)} lines, ${number(commits)} commits since ${since}</span></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></a>`;
 }
 
 async function buildEngine() {
@@ -76,15 +86,15 @@ async function calculate(name, work) {
   const parts = data.languages.map((language, i) => [language, sizes[i] / lines * 100]).filter(([, part]) => part >= .5);
   const languages = parts.map(([language, part]) => `${language} ${part.toFixed(1)}%`).join(", ");
   const facts = `${name} has ${number(lines)} lines of code and ${number(commits)} commits since ${since}.`;
-  await writeFile(join(place, "index.html"), page({
+  const words = {
     title: `${name}: ${number(lines)} lines of code over time`,
     description: `${facts} See how it grew by language, with every commit: ${languages}.`,
     path: `${name}/`,
     preview: `${name}/card.png`,
-    content: `<article class="dashboard"><h1>${name}</h1><p>${facts} Languages: ${languages}. Calculated on ${date}.</p><img src="${name}/dark.svg" alt="Lines of code and commits of ${name} over time" width="960" height="936"></article>`,
-  }));
+    content: `<article class="dashboard"><h1>${name}</h1><p>${facts} Languages: ${languages}. Calculated on ${date}.</p><picture><source media="(prefers-color-scheme: dark)" srcset="${name}/dark.svg"><img src="${name}/light.svg" alt="Lines of code and commits of ${name} over time" width="960" height="936"></picture></article>`,
+  };
   console.log(`${name}: ${commits} commits`);
-  return { data, entry: { name, date, growth, languages: data.languages, lines, commits, since } };
+  return { data, words, entry: { name, date, growth, languages: data.languages, lines, commits, since } };
 }
 
 /** The commits behind the title, not all of them when there are very many. */
@@ -94,12 +104,13 @@ function stars({ name, web, languages, commits }) {
 }
 
 await mkdir(folder, { recursive: true });
-const files = ["dashboard.css", "site.css", "dashboard.js", "engine.js", "site.js", "stars.js", "worker.js", "icon.svg", "preview.png", "install.sh"];
+const files = ["dashboard.css", "site.css", "dashboard.js", "engine.js", "site.js", "stars.js", "worker.js", "icon.svg", "preview.png", "install.sh", "indexnow.txt"];
 await Promise.all([buildEngine(), ...files.map(file => copyFile(here(file), join(folder, file)))]);
 
 // Other READMEs show this picture, so its address must not change.
 await copyFile(here("button.svg"), join(folder, "button.svg"));
 
+let cards = "";
 const names = (await readFile(here("examples.txt"), "utf8")).split("\n").filter(Boolean).slice(0, limit);
 if (program) {
   const work = await mkdtemp(join(tmpdir(), "examples-")), results = [];
@@ -125,16 +136,19 @@ if (program) {
   const repositories = results.map(({ entry }) => entry);
   await writeFile(join(folder, "examples.json"), JSON.stringify({ repositories }));
   await writeFile(join(folder, "stars.json"), JSON.stringify(stars(behind.data)));
+  cards = repositories.map(card).join("");
+  await Promise.all(results.map(({ words }) => writeFile(join(folder, words.path, "index.html"), page({ ...words, cards }))));
   const addresses = ["", ...repositories.map(({ name }) => `${name}/`)];
   const entries = addresses.map(path => `<url><loc>${ADDRESS}${path}</loc><lastmod>${today.toISOString().slice(0, 10)}</lastmod></url>`);
   await writeFile(join(folder, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries.join("")}</urlset>\n`);
 }
 
 const start = page({
-  title: "git-grow: watch the code of any Git repository grow",
-  description: "Lines of code over time by language, every commit and where the code is now. For any public GitHub repository or a folder on your computer, counted in your browser. Free and open source.",
+  title: "git-grow: lines of code over time for any Git repository",
+  description: "See how the code of any GitHub repository or folder grew: lines by language over time and every commit. In your browser, terminal, README and GitHub profile. Free and open source.",
   path: "",
   preview: "preview.png",
+  cards,
 });
 await writeFile(join(folder, "index.html"), start);
 // GitHub shows this page for all other addresses, such as owner/repository.
