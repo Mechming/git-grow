@@ -78,7 +78,19 @@ function colors() {
 /** How large the dots are on small screens. */
 const shrink = width => Math.min(1, .35 + width / 1400);
 
-/** Without WebGL there is a still picture. */
+/**
+ * Whether a graphics card draws. Otherwise the processor does it, which takes all
+ * of its time, for example in virtual machines.
+ */
+function fast() {
+  const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  if (!gl) return false;
+  const about = gl.getExtension("WEBGL_debug_renderer_info");
+  const card = gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card);
+}
+/** Without a graphics card there is a still picture. */
 function picture(canvas, dots, words) {
   const context = canvas.getContext("2d");
   const draw = () => {
@@ -228,7 +240,7 @@ export function stars(area, found) {
     };
   });
   const words = texts(area, all, found);
-  const gl = canvas.getContext("webgl2", { antialias: false, powerPreference: "low-power" });
+  const gl = fast() && canvas.getContext("webgl2", { antialias: false, powerPreference: "low-power" });
   if (!gl) return picture(canvas, all, words);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const pointer = { x: 0, y: 0, toX: 0, toY: 0, light: 0, inside: false, reads: false, touch: false };
