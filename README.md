@@ -3,7 +3,7 @@
 <h1><img src="site/icon.svg" alt="" width="44" align="absmiddle">&nbsp; git-grow</h1>
 
 **Watch the code of any Git repository grow.**<br>
-Lines of code over time and every single commit, in the browser, in the terminal and in your README.
+Lines of code over time and every single commit, in the browser, in the terminal, in your README and on your GitHub profile.
 
 [![Tests](https://github.com/Mechming/git-grow/actions/workflows/test.yml/badge.svg)](https://github.com/Mechming/git-grow/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/Mechming/git-grow?color=338ced)](https://github.com/Mechming/git-grow/releases/latest)

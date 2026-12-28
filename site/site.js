@@ -9,7 +9,7 @@ const HOSTS = ["github.com", "gitlab.com", "codeberg.org"];
 /** Above this size in KB only a part of the history is loaded. */
 const LARGE = 400_000, PART = 2000;
 
-const TITLE = "git-grow: watch the code of any Git repository grow";
+const TITLE = "git-grow: lines of code over time for any Git repository";
 
 let worker = null, view = null;
 /** The examples. Without them everything else still works. */
@@ -496,17 +496,6 @@ $("open").addEventListener("submit", event => {
   openRemote(place);
 });
 
-/** The examples above the form come later and push it down, so this goes there twice. */
-async function showForm() {
-  setup.scrollIntoView();
-  const place = scrollY;
-  await examples;
-  // Not when somebody has scrolled in the meantime.
-  const still = scrollY === place;
-  await new Promise(requestAnimationFrame);
-  if (still) setup.scrollIntoView();
-}
-
 function route() {
   const base = new URL(document.baseURI).pathname;
   // Older links have the repository after a #.
@@ -517,7 +506,7 @@ function route() {
       setup.kind.value = "garden";
       showSetup();
     }
-    return void showForm();
+    return setup.scrollIntoView();
   }
   const path = text || decodeURIComponent(location.pathname).slice(base.length).replace(/^index\.html$/, "");
   if (!path) return home();
@@ -526,28 +515,17 @@ function route() {
   else fail("This address is not a repository.");
 }
 
-function card(entry) {
-  const link = Object.assign(document.createElement("a"), { className: "card", href: `${entry.name}/` });
-  const words = document.createElement("div");
-  const [owner, name] = entry.name.split("/");
-  const line = (tag, text) => words.append(Object.assign(document.createElement(tag), { textContent: text }));
-  line("span", owner);
-  line("b", name);
-  line("span", `${number(entry.lines)} lines, ${number(entry.commits)} commits since ${entry.since}`);
-  const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  chart.setAttribute("viewBox", "0 0 100 100");
-  chart.setAttribute("preserveAspectRatio", "none");
-  chart.setAttribute("aria-hidden", "true");
+/** Draws the chart of an example into its card, which build.mjs has written. */
+function drawCard(entry) {
+  const chart = $("cards").querySelector(`[href="${entry.name}/"] svg`);
   const total = sizes => sizes.reduce((a, b) => a + b, 0), top = Math.max(...entry.growth.map(total)) * 1.08;
   const edge = n => entry.growth.map((sizes, i) => `${i / (entry.growth.length - 1) * 100} ${100 - total(sizes.slice(0, n)) / top * 100}`);
   entry.languages.forEach((language, i) => {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", `M${[...edge(i + 1), ...edge(i).reverse()].join("L")}Z`);
     path.setAttribute("fill", language === "Other" ? "var(--other)" : `var(--c${i})`);
-    chart.append(path);
+    chart?.append(path);
   });
-  link.append(words, chart);
-  return link;
 }
 
 /** Loads the commits behind the title, but only when the start page is needed. */
@@ -565,9 +543,5 @@ $("short").textContent = new URL(document.baseURI).host + new URL(document.baseU
 $("installer").textContent = new URL("install.sh", document.baseURI).href;
 addEventListener("popstate", route);
 route();
-const found = await examples;
-if (found) {
-  $("cards").append(...found.repositories.map(card));
-} else {
-  document.querySelector(".gallery").hidden = true;
-}
+document.querySelector(".gallery").hidden = !$("cards").children.length;
+(await examples)?.repositories.forEach(drawCard);
